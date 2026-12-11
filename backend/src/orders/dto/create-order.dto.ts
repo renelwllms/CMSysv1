@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsArray, ValidateNested, IsOptional, IsEnum, IsDateString, IsNumber, Min } from 'class-validator';
+import { IsString, IsNotEmpty, IsArray, ArrayNotEmpty, ValidateNested, IsOptional, IsEnum, IsDateString, IsInt, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Language } from '@prisma/client';
 
@@ -7,7 +7,7 @@ class OrderItemDto {
   @IsNotEmpty()
   menuItemId: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
   quantity: number;
 
@@ -42,6 +42,7 @@ export class CreateOrderDto {
   notes?: string;
 
   @IsArray()
+  @ArrayNotEmpty()
   @ValidateNested({ each: true })
   @Type(() => OrderItemDto)
   items: OrderItemDto[];

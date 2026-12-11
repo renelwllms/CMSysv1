@@ -139,10 +139,10 @@ export default function ContactPage() {
     <div className="home-apple min-h-screen bg-white text-[color:var(--ink)]">
       <MarketingNav />
 
-      <section className="bg-gradient-to-br from-indigo-50 via-white to-white py-20">
+      <section className="bg-gradient-to-br from-brand-tint via-white to-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center">
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.hero.label}</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.hero.label}</p>
             <h1 className="mt-2 text-4xl font-extrabold text-gray-900 sm:text-5xl md:text-6xl">
               {t.hero.title}
             </h1>
@@ -152,7 +152,7 @@ export default function ContactPage() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <Link
                 href="/contact?type=demo"
-                className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+                className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
               >
                 {t.hero.primaryCta}
               </Link>
@@ -192,7 +192,7 @@ export default function ContactPage() {
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder={t.form.fields.name.placeholder}
                   />
                 </div>
@@ -206,7 +206,7 @@ export default function ContactPage() {
                     required
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder={t.form.fields.email.placeholder}
                   />
                 </div>
@@ -219,7 +219,7 @@ export default function ContactPage() {
                     id="phone"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder={t.form.fields.phone.placeholder}
                   />
                 </div>
@@ -232,7 +232,7 @@ export default function ContactPage() {
                     id="company"
                     value={formData.company}
                     onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder={t.form.fields.company.placeholder}
                   />
                 </div>
@@ -246,13 +246,13 @@ export default function ContactPage() {
                     rows={5}
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder={t.form.fields.message.placeholder}
                   />
                 </div>
                 <button
                   type="submit"
-                  className="w-full px-6 py-3 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                  className="w-full px-6 py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-strong focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand"
                 >
                   {t.form.submit}
                 </button>
@@ -267,8 +267,8 @@ export default function ContactPage() {
               <div className="space-y-8">
                 <div className="flex items-start">
                   <div className="flex-shrink-0">
-                    <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center">
-                      <svg className="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <div className="w-12 h-12 bg-brand-soft rounded-lg flex items-center justify-center">
+                      <svg className="h-6 w-6 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                       </svg>
                     </div>
@@ -281,8 +281,8 @@ export default function ContactPage() {
 
                 <div className="flex items-start">
                   <div className="flex-shrink-0">
-                    <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center">
-                      <svg className="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <div className="w-12 h-12 bg-brand-soft rounded-lg flex items-center justify-center">
+                      <svg className="h-6 w-6 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                       </svg>
                     </div>
@@ -295,8 +295,8 @@ export default function ContactPage() {
 
                 <div className="flex items-start">
                   <div className="flex-shrink-0">
-                    <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center">
-                      <svg className="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <div className="w-12 h-12 bg-brand-soft rounded-lg flex items-center justify-center">
+                      <svg className="h-6 w-6 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                     </div>
@@ -310,8 +310,8 @@ export default function ContactPage() {
 
                 <div className="flex items-start">
                   <div className="flex-shrink-0">
-                    <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center">
-                      <svg className="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <div className="w-12 h-12 bg-brand-soft rounded-lg flex items-center justify-center">
+                      <svg className="h-6 w-6 text-brand" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                       </svg>
@@ -325,7 +325,7 @@ export default function ContactPage() {
                 </div>
               </div>
 
-              <div className="mt-12 bg-gradient-to-br from-indigo-50 to-purple-50 rounded-2xl p-8">
+              <div className="mt-12 bg-gradient-to-br from-brand-tint to-brand-paper rounded-2xl p-8">
                 <h3 className="text-xl font-bold text-gray-900 mb-4">
                   {t.extra.title}
                 </h3>
@@ -353,16 +353,16 @@ export default function ContactPage() {
             <div>
               <h3 className="text-sm font-semibold text-gray-900 tracking-wider uppercase mb-4">{t.footer.productLabel}</h3>
               <ul className="space-y-2">
-                <li><Link href="/features" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.productLinks.features}</Link></li>
-                <li><Link href="/login" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.productLinks.login}</Link></li>
+                <li><Link href="/features" className="text-gray-500 text-sm hover:text-brand">{t.footer.productLinks.features}</Link></li>
+                <li><Link href="/login" className="text-gray-500 text-sm hover:text-brand">{t.footer.productLinks.login}</Link></li>
               </ul>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-gray-900 tracking-wider uppercase mb-4">{t.footer.companyLabel}</h3>
               <ul className="space-y-2">
-                <li><Link href="/about" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.about}</Link></li>
-                <li><Link href="/services" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.services}</Link></li>
-                <li><Link href="/contact" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.contact}</Link></li>
+                <li><Link href="/about" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.about}</Link></li>
+                <li><Link href="/services" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.services}</Link></li>
+                <li><Link href="/contact" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.contact}</Link></li>
               </ul>
             </div>
             <div>
@@ -373,7 +373,7 @@ export default function ContactPage() {
                   href="https://edgepoint.co.nz"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-indigo-600 hover:text-indigo-500 font-medium"
+                  className="text-brand hover:text-brand font-medium"
                 >
                   Edgepoint.co.nz
                 </a>

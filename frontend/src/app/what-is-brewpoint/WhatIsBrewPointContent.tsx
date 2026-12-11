@@ -103,9 +103,9 @@ export default function WhatIsBrewPointContent() {
     <div className="home-apple min-h-screen bg-white text-[color:var(--ink)]">
       <MarketingNav />
 
-      <section className="bg-gradient-to-br from-indigo-50 via-white to-white py-20">
+      <section className="bg-gradient-to-br from-brand-tint via-white to-white py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.hero.label}</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.hero.label}</p>
           <h1 className="mt-3 text-4xl font-extrabold text-gray-900 sm:text-5xl">
             {t.hero.title}
           </h1>
@@ -115,7 +115,7 @@ export default function WhatIsBrewPointContent() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
               href="/contact?type=demo"
-              className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+              className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
             >
               {t.hero.primaryCta}
             </Link>
@@ -149,7 +149,7 @@ export default function WhatIsBrewPointContent() {
           <ul className="mt-6 grid gap-3 sm:grid-cols-2 text-sm text-gray-700">
             {t.whoFor.map((item) => (
               <li key={item} className="flex items-start gap-2 rounded-xl border border-gray-200 bg-white p-4">
-                <span className="mt-1 text-indigo-600">•</span>
+                <span className="mt-1 text-brand">•</span>
                 <span>{item}</span>
               </li>
             ))}
@@ -163,7 +163,7 @@ export default function WhatIsBrewPointContent() {
           <ul className="mt-6 grid gap-3 sm:grid-cols-2 text-sm text-gray-700">
             {t.problemsSolved.map((item) => (
               <li key={item} className="flex items-start gap-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
-                <span className="mt-1 text-indigo-600">•</span>
+                <span className="mt-1 text-brand">•</span>
                 <span>{item}</span>
               </li>
             ))}
@@ -177,7 +177,7 @@ export default function WhatIsBrewPointContent() {
           <ol className="mt-6 grid gap-4 sm:grid-cols-2 text-sm text-gray-700">
             {t.howItWorks.map((step, index) => (
               <li key={step} className="rounded-xl border border-gray-200 bg-white p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Step {index + 1}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand">Step {index + 1}</p>
                 <p className="mt-2 font-medium text-gray-900">{step}</p>
               </li>
             ))}
@@ -192,7 +192,7 @@ export default function WhatIsBrewPointContent() {
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
               href="/contact?type=demo"
-              className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+              className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
             >
               {t.cta.primaryCta}
             </Link>

@@ -34,7 +34,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const settings = await getSettings();
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
   const baseUrl = apiUrl.replace('/api', '');
-  const themeColor = settings?.themeColor || '#111827';
+  const themeColor = settings?.themeColor || '#18221e';
   const appIconUrl = settings?.appIconUrl ? `${baseUrl}${settings.appIconUrl}` : null;
   const appIconType = appIconUrl ? getImageMimeType(appIconUrl) : 'image/png';
 

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { Manrope } from 'next/font/google';
+import Script from 'next/script';
 import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { SocketProvider } from '@/contexts/SocketContext';
@@ -64,7 +65,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSettings();
   const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000';
   const metadataBase = await getMetadataBase();
-  const themeColor = settings?.themeColor || '#111827';
+  const themeColor = settings?.themeColor || '#18221e';
   const appIconUrl = settings?.appIconUrl ? `${baseUrl}${settings.appIconUrl}` : null;
   const appIconType = appIconUrl ? getImageMimeType(appIconUrl) : 'image/png';
   const description =
@@ -134,6 +135,17 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        <Script async src="https://www.googletagmanager.com/gtag/js?id=G-S6XZLM6PHZ" />
+        <Script id="google-tag" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', 'G-S6XZLM6PHZ');
+          `}
+        </Script>
+      </head>
       <body className={`${manrope.className} home-apple antialiased bg-white text-[color:var(--ink)]`}>
         <LanguageProvider>
           <AuthProvider>

@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { MenuItem, MenuCategory } from '@/types';
 import { tenantHeaders } from '@/lib/tenant';
 import { menuService } from '@/services/menu.service';
+
+import { ModalDialog } from './ModalDialog';
+import { ActionFeedback } from './ActionFeedback';
 
 interface MenuItemFormProps {
   item?: MenuItem | null;
@@ -223,58 +226,41 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
     }));
   };
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-6">
-          <h3 className="text-xl font-semibold text-gray-900">
-            {item ? 'Edit Menu Item' : 'Add New Menu Item'}
-          </h3>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
-            disabled={loading}
-          >
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+  const formId = useId();
+  const fieldId = (name: string) => `${formId}-${name}`;
 
-        {error && (
-          <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-600">{error}</p>
-          </div>
-        )}
+  return (
+    <ModalDialog title={item ? 'Edit menu item' : 'Add menu item'} onDismiss={onClose} dismissDisabled={loading}>
+        {error && <div className="mb-4"><ActionFeedback feedback={{ type: 'error', message: error }} /></div>}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Name (English) */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor={fieldId('name')} className="block text-sm font-medium text-gray-700 mb-2">
               Name (English) <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
-              name="name"
+              id={fieldId('name')} name="name"
               value={formData.name}
               onChange={handleChange}
               required
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               placeholder="e.g., Cappuccino"
             />
           </div>
 
           {/* Name (Indonesian) */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor={fieldId('nameId')} className="block text-sm font-medium text-gray-700 mb-2">
               Name (Indonesian)
             </label>
             <input
               type="text"
-              name="nameId"
+              id={fieldId('nameId')} name="nameId"
               value={formData.nameId}
               onChange={handleChange}
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               placeholder="e.g., Kopi Cappuccino"
             />
           </div>
@@ -283,23 +269,23 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
           <div className="grid grid-cols-2 gap-4">
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <label className="block text-sm font-medium text-gray-700">
+                <label htmlFor={fieldId('category')} className="block text-sm font-medium text-gray-700">
                   Category <span className="text-red-500">*</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => setAddingCategory(true)}
-                  className="text-sm text-indigo-600 hover:text-indigo-700 font-semibold"
+                  className="text-sm text-brand hover:text-brand-strong font-semibold"
                 >
                   + Add category
                 </button>
               </div>
               <select
-                name="category"
+                id={fieldId('category')} name="category"
                 value={formData.category}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               >
                 {categories.map((category) => (
                   <option key={category} value={category}>
@@ -313,14 +299,15 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
                     type="text"
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
+                    aria-label="New category name"
                     placeholder="e.g., Iced Tea"
                   />
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={handleAddCategory}
-                      className="flex-1 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+                      className="flex-1 px-3 py-2 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand-strong"
                     >
                       Add
                     </button>
@@ -340,17 +327,17 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor={fieldId('price')} className="block text-sm font-medium text-gray-700 mb-2">
                 Base Price ({currency})
               </label>
               <input
                 type="number"
-                name="price"
+                id={fieldId('price')} name="price"
                 value={formData.price}
                 onChange={handleChange}
                 min="0"
                 step="0.01"
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                 placeholder="e.g., 3.50"
               />
               <p className="text-xs text-gray-500 mt-1">Used if no sizes are set.</p>
@@ -369,7 +356,7 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
                   ...prev,
                   sizes: [...prev.sizes, { label: '', price: '' }],
                 }))}
-                className="text-sm text-indigo-600 hover:text-indigo-700 font-semibold"
+                className="text-sm text-brand hover:text-brand-strong font-semibold"
               >
                 + Add Size
               </button>
@@ -382,6 +369,7 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
                 <div key={idx} className="grid grid-cols-5 gap-2 items-center">
                   <input
                     type="text"
+                    aria-label={`Size ${idx + 1} name`}
                     placeholder="Label (e.g., Small)"
                     value={size.label}
                     onChange={(e) => {
@@ -392,10 +380,11 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
                         return { ...prev, sizes };
                       });
                     }}
-                    className="col-span-2 px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="col-span-2 px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                   <input
                     type="number"
+                    aria-label={`Size ${idx + 1} price`}
                     placeholder="Price"
                     min="0"
                     step="0.01"
@@ -408,7 +397,7 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
                         return { ...prev, sizes };
                       });
                     }}
-                    className="col-span-2 px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="col-span-2 px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                   <button
                     type="button"
@@ -427,15 +416,15 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor={fieldId('description')} className="block text-sm font-medium text-gray-700 mb-2">
               Description
             </label>
             <textarea
-              name="description"
+              id={fieldId('description')} name="description"
               value={formData.description}
               onChange={handleChange}
               rows={3}
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               placeholder="Brief description of the item..."
             />
           </div>
@@ -505,16 +494,16 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
 
           {/* Stock Quantity */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor={fieldId('stockQty')} className="block text-sm font-medium text-gray-700 mb-2">
               Stock Quantity
             </label>
             <input
               type="number"
-              name="stockQty"
+              id={fieldId('stockQty')} name="stockQty"
               value={formData.stockQty}
               onChange={handleChange}
               min="0"
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               placeholder="Leave empty for unlimited stock"
             />
             <p className="mt-1 text-xs text-gray-500">
@@ -526,12 +515,12 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
           <div className="flex items-center">
             <input
               type="checkbox"
-              name="isAvailable"
+              id={fieldId('isAvailable')} name="isAvailable"
               checked={formData.isAvailable}
               onChange={handleChange}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+              className="h-4 w-4 text-brand focus:ring-brand border-gray-300 rounded"
             />
-            <label className="ml-2 block text-sm text-gray-700">
+            <label htmlFor={fieldId('isAvailable')} className="ml-2 block text-sm text-gray-700">
               Item is available for ordering
             </label>
           </div>
@@ -549,13 +538,12 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Saving...' : (item ? 'Update Item' : 'Create Item')}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

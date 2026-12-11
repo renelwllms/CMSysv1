@@ -26,6 +26,7 @@ import { UserRole, OrderStatus, PaymentStatus } from '@prisma/client';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { SearchOrdersDto } from './dto/search-orders.dto';
+import { MarkOrderPaidDto } from './dto/mark-order-paid.dto';
 
 @Controller('orders')
 export class OrdersController {
@@ -115,6 +116,13 @@ export class OrdersController {
     return this.ordersService.getOrderStats();
   }
 
+  @Get('pos/popular-items')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
+  getPosPopularItems() {
+    return this.ordersService.getPosPopularItems();
+  }
+
   // Staff/Admin - get analytics data
   @Get('analytics')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -175,6 +183,11 @@ export class OrdersController {
     @Body() updateOrderStatusDto: UpdateOrderStatusDto,
     @CurrentUser() user: any,
   ) {
+    if (user.role === UserRole.KITCHEN &&
+      updateOrderStatusDto.status !== OrderStatus.COOKING &&
+      updateOrderStatusDto.status !== OrderStatus.COMPLETED) {
+      throw new ForbiddenException('Kitchen users can only start or complete preparation');
+    }
     return this.ordersService.updateStatus(id, updateOrderStatusDto, user.id);
   }
 
@@ -182,8 +195,8 @@ export class OrdersController {
   @Patch(':id/mark-paid')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
-  markAsPaid(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.ordersService.markAsPaid(id, user.id);
+  markAsPaid(@Param('id') id: string, @CurrentUser() user: any, @Body() dto: MarkOrderPaidDto) {
+    return this.ordersService.markAsPaid(id, user.id, dto.paymentMethod);
   }
 
   // Staff/Admin - cancel order

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsArray, ValidateNested, IsDateString } from 'class-validator';
+import { IsString, IsOptional, IsArray, ArrayNotEmpty, ValidateNested, IsDateString, IsInt, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class UpdateOrderItemDto {
@@ -6,6 +6,8 @@ class UpdateOrderItemDto {
   menuItemId: string;
 
   @IsOptional()
+  @IsInt()
+  @Min(1)
   quantity?: number;
 
   @IsOptional()
@@ -36,6 +38,7 @@ export class UpdateOrderDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayNotEmpty()
   @ValidateNested({ each: true })
   @Type(() => UpdateOrderItemDto)
   items?: UpdateOrderItemDto[];

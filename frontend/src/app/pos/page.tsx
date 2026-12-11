@@ -1,9 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isAxiosError } from 'axios';
+import { ModalDialog } from '@/components/ModalDialog';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { ShiftNavigation } from '@/components/ShiftNavigation';
 import { useSocket } from '@/contexts/SocketContext';
+import { OrderPaymentControl } from '@/components/OrderPaymentControl';
+import type { OrderPaymentMethod } from '@/services/orders.service';
 import { menuService } from '@/services/menu.service';
 import { ordersService } from '@/services/orders.service';
 import { tablesService } from '@/services/tables.service';
@@ -18,18 +23,22 @@ import {
 } from '@/types';
 import { formatCurrency } from '@/lib/currency';
 import { tenantHeaders } from '@/lib/tenant';
+import { hasDrinkOptions, isEspressoTile, ProductOptions } from './ProductOptions';
+import './pos.css';
 
 type CategoryFilter = MenuCategory | 'ALL';
 type LookupMode = 'PHONE' | 'ORDER';
-type MobilePanel = 'MENU' | 'CART' | 'SUMMARY';
+type Theme = 'light' | 'dark';
+const themeKey = 'brewpoint-pos-theme';
+const maxTilesPerPage = 20;
 
 interface CartItem {
+  lineId: number;
   menuItem: MenuItem;
   quantity: number;
   notes: string;
   sizeLabel?: string;
   unitPrice: number;
-  addedAt: number;
 }
 
 interface Toast {
@@ -38,23 +47,21 @@ interface Toast {
   type: 'success' | 'error' | 'info';
 }
 
-const statusClasses: Record<OrderStatus, string> = {
-  [OrderStatus.PENDING]: 'bg-slate-200 text-slate-800',
-  [OrderStatus.PAID]: 'bg-emerald-100 text-emerald-800',
-  [OrderStatus.PENDING_APPROVAL]: 'bg-amber-100 text-amber-800',
-  [OrderStatus.APPROVED]: 'bg-teal-100 text-teal-800',
-  [OrderStatus.REJECTED]: 'bg-rose-100 text-rose-800',
-  [OrderStatus.WAITING]: 'bg-blue-100 text-blue-800',
-  [OrderStatus.COOKING]: 'bg-sky-100 text-sky-800',
-  [OrderStatus.COMPLETED]: 'bg-emerald-200 text-emerald-900',
-  [OrderStatus.CANCELLED]: 'bg-slate-300 text-slate-800',
-};
-
-const paymentClasses: Record<PaymentStatus, string> = {
-  [PaymentStatus.PENDING]: 'bg-slate-200 text-slate-800',
-  [PaymentStatus.PARTIAL]: 'bg-amber-100 text-amber-800',
-  [PaymentStatus.PAID]: 'bg-emerald-200 text-emerald-900',
-  [PaymentStatus.FAILED]: 'bg-rose-100 text-rose-800',
+const statusTone = (status: OrderStatus | PaymentStatus) => {
+  switch (status) {
+    case OrderStatus.PENDING_APPROVAL:
+    case PaymentStatus.PARTIAL:
+      return 'warning';
+    case OrderStatus.REJECTED:
+    case PaymentStatus.FAILED:
+      return 'error';
+    case OrderStatus.PAID:
+    case OrderStatus.APPROVED:
+    case OrderStatus.COMPLETED:
+      return 'success';
+    default:
+      return 'neutral';
+  }
 };
 
 const categoryLabel = (category: string) => {
@@ -70,6 +77,11 @@ const categoryLabel = (category: string) => {
   return map[category] || category.replace(/_/g, ' ');
 };
 
+function errorMessage(error: unknown, fallback: string) {
+  const message = isAxiosError<{ message?: string | string[] }>(error) ? error.response?.data?.message : undefined;
+  return (Array.isArray(message) ? message.join(' ') : message) || fallback;
+}
+
 const getStatusLabel = (status?: string) =>
   status ? status.replace(/_/g, ' ') : '';
 
@@ -77,13 +89,7 @@ export default function PosPage() {
   const { user, isLoading, logout } = useAuth();
   const { isConnected } = useSocket();
   const router = useRouter();
-  const baseMediaUrl = useMemo(
-    () => process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000',
-    [],
-  );
-
   const [businessName, setBusinessName] = useState('BrewPoint');
-  const [businessLocation, setBusinessLocation] = useState<string | null>(null);
   const [currency, setCurrency] = useState('IDR');
   const [orderApprovalMode, setOrderApprovalMode] = useState<'DIRECT' | 'REQUIRES_APPROVAL' | string>('DIRECT');
   const [taxRate, setTaxRate] = useState(0);
@@ -93,26 +99,39 @@ export default function PosPage() {
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('ALL');
   const [menuSearch, setMenuSearch] = useState('');
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [popularItems, setPopularItems] = useState<string[] | null>(null);
+  const [tilesPerPage, setTilesPerPage] = useState(1);
+  const [menuPage, setMenuPage] = useState(0);
+  const [optionItem, setOptionItem] = useState<MenuItem | null>(null);
+  const gridArea = useRef<HTMLDivElement>(null);
+  const productGrid = useRef<HTMLDivElement>(null);
   const [menuLoading, setMenuLoading] = useState(true);
-  const [mobilePanel, setMobilePanel] = useState<MobilePanel>('MENU');
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>('light');
+  const station = useRef<HTMLDivElement>(null);
+  const catalog = useRef<HTMLElement>(null);
+  const checkoutHeading = useRef<HTMLHeadingElement>(null);
+  const focusView = useRef<'menu' | 'checkout' | null>(null);
 
   const [tables, setTables] = useState<Table[]>([]);
   const [selectedTableId, setSelectedTableId] = useState('');
   const [showTableModal, setShowTableModal] = useState(false);
 
   const [cart, setCart] = useState<CartItem[]>([]);
+  const nextLineId = useRef(0);
   const [orderNote, setOrderNote] = useState('');
   const [serviceMode, setServiceMode] = useState<'DINE_IN' | 'TAKEAWAY'>('DINE_IN');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [phoneError, setPhoneError] = useState(false);
+  const phoneInput = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
-  const [noteTarget, setNoteTarget] = useState<{
-    menuItemId: string;
-    sizeLabel?: string;
-  } | null>(null);
+  const [noteTarget, setNoteTarget] = useState<number | null>(null);
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [lookupMode, setLookupMode] = useState<LookupMode>('PHONE');
@@ -122,12 +141,76 @@ export default function PosPage() {
   const [lookupError, setLookupError] = useState('');
   const [orderAction, setOrderAction] = useState<string | null>(null);
 
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const mobilePanels: { id: MobilePanel; label: string }[] = [
-    { id: 'MENU', label: 'Menu' },
-    { id: 'CART', label: 'Cart' },
-    { id: 'SUMMARY', label: 'Summary' },
-  ];
+  const [toast, setToast] = useState<Toast | null>(null);
+  const cartCount = cart.reduce((count, item) => count + item.quantity, 0);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(themeKey) === 'dark') setTheme('dark');
+    } catch {
+      // The register still works when storage is blocked.
+    }
+  }, []);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const fitFocusedField = () => {
+      const root = station.current;
+      if (!root) return;
+      const field = document.activeElement;
+      const editing = field instanceof HTMLElement && root.contains(field) &&
+        field.matches('input, textarea');
+      // A screen keyboard reduces the visual viewport without changing the layout viewport.
+      const keyboardOpen = editing && viewport.scale === 1 && window.innerHeight - viewport.height > 100;
+      if (!keyboardOpen) {
+        root.style.removeProperty('--pos-keyboard-height');
+        return;
+      }
+      root.style.setProperty('--pos-keyboard-height', `${viewport.height}px`);
+      const bounds = field.getBoundingClientRect();
+      if (bounds.bottom > viewport.offsetTop + viewport.height - 8 || bounds.top < viewport.offsetTop) {
+        field.scrollIntoView({ block: 'nearest' });
+      }
+    };
+
+    viewport.addEventListener('resize', fitFocusedField);
+    document.addEventListener('focusin', fitFocusedField);
+    return () => {
+      viewport.removeEventListener('resize', fitFocusedField);
+      document.removeEventListener('focusin', fitFocusedField);
+    };
+  }, []);
+
+  const changeTheme = (next: Theme) => {
+    setTheme(next);
+    try {
+      localStorage.setItem(themeKey, next);
+    } catch {
+      // The selected theme applies to this visit.
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (!focusView.current) return;
+    const destination = focusView.current === 'checkout' ? checkoutHeading : catalog;
+    focusView.current = null;
+    destination.current?.focus();
+  });
+
+  const showView = (view: 'menu' | 'checkout') => {
+    const showCheckout = view === 'checkout';
+    if (showCheckout === checkoutOpen && !station.current?.querySelector('dialog[open]')) {
+      const destination = showCheckout ? checkoutHeading : catalog;
+      if (destination.current?.getClientRects().length) {
+        destination.current.focus();
+        return;
+      }
+    }
+    focusView.current = view;
+    setCheckoutOpen(showCheckout);
+  };
 
   const customerPanelTotal = useMemo(() => {
     const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
@@ -155,89 +238,106 @@ export default function PosPage() {
     }
   }, [user, isLoading, router]);
 
+  useLayoutEffect(() => {
+    const area = gridArea.current;
+    const grid = productGrid.current;
+    if (!area || !grid) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      const style = getComputedStyle(grid);
+      const columns = style.gridTemplateColumns.split(' ').length;
+      const rowHeight = parseFloat(style.gridAutoRows);
+      const gap = parseFloat(style.rowGap);
+      const rows = Math.max(1, Math.floor((height + gap) / (rowHeight + gap)));
+      setTilesPerPage(Math.min(maxTilesPerPage, rows * columns));
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [isLoading, user]);
+
   useEffect(() => {
     if (!user) return;
-    loadSettings();
-    loadCategories();
-    loadMenu();
-    loadTables();
+    const request = new AbortController();
+    void ordersService.getPosPopularItems(request.signal)
+      .then(items => { if (!request.signal.aborted) setPopularItems(items); })
+      .catch(() => { if (!request.signal.aborted) setPopularItems([]); });
+    return () => request.abort();
   }, [user]);
 
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      if (user) {
-        loadMenu();
-      }
-    }, 200);
-    return () => clearTimeout(handle);
-  }, [selectedCategory, menuSearch, enableCabinetFoods]);
+  const rankedMenu = useMemo(() => {
+    if (selectedCategory !== 'ALL' || menuSearch.trim() || !popularItems?.length) return menuItems;
+    const ranks = new Map(popularItems.map((id, rank) => [id, rank]));
+    return [...menuItems].sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
+  }, [menuItems, popularItems, selectedCategory, menuSearch]);
+  const pageCount = Math.max(1, Math.ceil(rankedMenu.length / tilesPerPage));
+  const currentPage = Math.min(menuPage, pageCount - 1);
+  const visibleProducts = rankedMenu.slice(currentPage * tilesPerPage, (currentPage + 1) * tilesPerPage);
+  const loadingProducts = menuLoading || popularItems === null;
 
-  const pushToast = (message: string, type: Toast['type'] = 'info') => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type }]);
+  const nextToastId = useRef(0);
+  const pushToast = useCallback((message: string, type: Toast['type'] = 'info') => {
+    const id = nextToastId.current++;
+    setToast({ id, message, type });
     setTimeout(() => {
-      setToasts((prev) => prev.filter((toast) => toast.id !== id));
+      setToast(current => current?.id === id ? null : current);
     }, 3200);
-  };
+  }, []);
 
-  const loadSettings = async () => {
-    try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-      const response = await fetch(`${apiUrl}/settings`, {
-        method: 'GET',
-        headers: tenantHeaders(),
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setBusinessName(data.businessName || 'BrewPoint');
-        setBusinessLocation(data.businessAddress || null);
-        setCurrency(data.currency || 'IDR');
-        setOrderApprovalMode(data.orderApprovalMode || 'DIRECT');
-        setEnableCabinetFoods(data.enableCabinetFoods ?? true);
-        setTaxRate(Number(data.taxRate) || 0);
+  useEffect(() => {
+    if (!user) return;
+
+    const loadSettings = async () => {
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+        const response = await fetch(`${apiUrl}/settings`, { headers: tenantHeaders() });
+        if (response.ok) {
+          const data = await response.json();
+          setBusinessName(data.businessName || 'BrewPoint');
+          setCurrency(data.currency || 'IDR');
+          setOrderApprovalMode(data.orderApprovalMode || 'DIRECT');
+          setEnableCabinetFoods(data.enableCabinetFoods ?? true);
+          setTaxRate(Number(data.taxRate) || 0);
+        }
+      } catch {
+        pushToast('Could not load settings', 'error');
       }
-    } catch (error) {
-      pushToast('Could not load settings', 'error');
-    }
-  };
+    };
 
-  const loadCategories = async () => {
-    try {
-      const categories = await menuService.getCategories();
-      setMenuCategories(['ALL', ...categories]);
-    } catch (error) {
-      pushToast('Failed to load categories', 'error');
-    }
-  };
+    void loadSettings();
+    void menuService.getCategories()
+      .then(categories => setMenuCategories(['ALL', ...categories]))
+      .catch(() => pushToast('Failed to load categories', 'error'));
+    void tablesService.getAll()
+      .then(data => setTables(data.filter(table => table.isActive !== false)))
+      .catch(error => console.warn('Tables not available', error));
+  }, [user, pushToast]);
 
-  const loadMenu = async () => {
-    try {
+  useEffect(() => {
+    if (!user) return;
+    let currentRequest = true;
+    const handle = setTimeout(async () => {
       setMenuLoading(true);
-      const categoryFilter = selectedCategory === 'ALL' ? undefined : selectedCategory;
-      const searchTerm = menuSearch.trim() || undefined;
-      const items = await menuService.getItems(categoryFilter as MenuCategory | undefined, searchTerm, true);
-      const filtered = enableCabinetFoods
-        ? items
-        : items.filter(
-            (item) => !['CABINET_FOOD', 'CAKES', 'GIFTS', 'DRINKS'].includes(item.category),
-          );
-      setMenuItems(filtered);
-    } catch (error) {
-      pushToast('Failed to load menu items', 'error');
-    } finally {
-      setMenuLoading(false);
-    }
-  };
+      try {
+        const categoryFilter = selectedCategory === 'ALL' ? undefined : selectedCategory;
+        const items = await menuService.getItems(categoryFilter, menuSearch.trim() || undefined, true);
+        if (!currentRequest) return;
+        setMenuItems(enableCabinetFoods
+          ? items
+          : items.filter(item => !['CABINET_FOOD', 'CAKES', 'GIFTS', 'DRINKS'].includes(item.category)));
+      } catch {
+        if (currentRequest) pushToast('Failed to load menu items', 'error');
+      } finally {
+        if (currentRequest) setMenuLoading(false);
+      }
+    }, menuSearch.trim() ? 200 : 0);
 
-  const loadTables = async () => {
-    try {
-      const data = await tablesService.getAll();
-      setTables(data.filter((table) => table.isActive !== false));
-    } catch (error) {
-      // Tables are optional in POS
-      console.warn('Tables not available', error);
-    }
-  };
+    return () => {
+      currentRequest = false;
+      clearTimeout(handle);
+    };
+  }, [user, selectedCategory, menuSearch, enableCabinetFoods, pushToast]);
 
   const resolveMenuPrice = (menuItem: MenuItem, sizeLabel?: string) => {
     if (sizeLabel && menuItem.sizes) {
@@ -250,58 +350,33 @@ export default function PosPage() {
     return Number(base);
   };
 
-  const addToCart = (menuItem: MenuItem, sizeLabel?: string) => {
+  const addToCart = (menuItem: MenuItem, sizeLabel?: string, notes = '') => {
     const unitPrice = resolveMenuPrice(menuItem, sizeLabel);
+    const lineId = nextLineId.current++;
 
-    setCart((prev) => {
-      const existing = prev.find(
-        (item) => item.menuItem.id === menuItem.id && item.sizeLabel === sizeLabel,
+    setCart(prev => {
+      const existing = prev.find(item =>
+        item.menuItem.id === menuItem.id && item.sizeLabel === sizeLabel && item.notes === notes,
       );
       if (existing) {
-        return prev
-          .map((item) =>
-            item.menuItem.id === menuItem.id && item.sizeLabel === sizeLabel
-              ? { ...item, quantity: item.quantity + 1, addedAt: Date.now(), unitPrice }
-              : item,
-          )
-          .sort((a, b) => b.addedAt - a.addedAt);
+        return [
+          { ...existing, quantity: existing.quantity + 1, unitPrice },
+          ...prev.filter(item => item.lineId !== existing.lineId),
+        ];
       }
-      return [
-        { menuItem, quantity: 1, notes: '', sizeLabel, unitPrice, addedAt: Date.now() },
-        ...prev,
-      ];
-    });
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      setMobilePanel('CART');
-    }
-  };
-
-  const updateQuantity = (menuItemId: string, quantity: number, sizeLabel?: string) => {
-    setCart((prev) => {
-      if (quantity <= 0) {
-        return prev.filter((item) => !(item.menuItem.id === menuItemId && item.sizeLabel === sizeLabel));
-      }
-      return prev.map((item) =>
-        item.menuItem.id === menuItemId && item.sizeLabel === sizeLabel
-          ? { ...item, quantity }
-          : item,
-      );
+      return [{ lineId, menuItem, quantity: 1, notes, sizeLabel, unitPrice }, ...prev];
     });
   };
 
-  const updateNotes = (menuItemId: string, notes: string, sizeLabel?: string) => {
-    setCart((prev) =>
-      prev.map((item) =>
-        item.menuItem.id === menuItemId && item.sizeLabel === sizeLabel
-          ? { ...item, notes }
-          : item,
-      ),
-    );
+  const updateQuantity = (lineId: number, quantity: number) => {
+    setCart(prev => quantity <= 0
+      ? prev.filter(item => item.lineId !== lineId)
+      : prev.map(item => item.lineId === lineId ? { ...item, quantity } : item));
   };
 
   const openNoteModal = (item: CartItem) => {
-    setNoteDraft(item.notes || '');
-    setNoteTarget({ menuItemId: item.menuItem.id, sizeLabel: item.sizeLabel });
+    setNoteDraft(item.notes);
+    setNoteTarget(item.lineId);
     setShowNoteModal(true);
   };
 
@@ -312,11 +387,8 @@ export default function PosPage() {
   };
 
   const saveNoteModal = () => {
-    if (!noteTarget) {
-      closeNoteModal();
-      return;
-    }
-    updateNotes(noteTarget.menuItemId, noteDraft.trim(), noteTarget.sizeLabel);
+    const notes = noteDraft.trim();
+    setCart(prev => prev.map(item => item.lineId === noteTarget ? { ...item, notes } : item));
     closeNoteModal();
   };
 
@@ -325,6 +397,7 @@ export default function PosPage() {
     setOrderNote('');
     setCustomerName('');
     setCustomerPhone('');
+    setPhoneError(false);
     setSelectedTableId('');
     setServiceMode('DINE_IN');
     setShowTableModal(false);
@@ -351,16 +424,21 @@ export default function PosPage() {
     setShowTableModal(false);
   };
 
-  const handleCreateOrder = async () => {
-    if (submitting) return;
+  const validateCart = () => {
     if (cart.length === 0) {
       pushToast('Add at least one item to the cart', 'error');
-      return;
+      return false;
     }
     if (!customerPhone.trim()) {
-      pushToast('Enter a phone number to attach the customer', 'error');
-      return;
+      setPhoneError(true);
+      phoneInput.current?.focus();
+      return false;
     }
+    return true;
+  };
+
+  const handleCreateOrder = async () => {
+    if (submitting || !validateCart()) return;
 
     setSubmitting(true);
     try {
@@ -383,11 +461,11 @@ export default function PosPage() {
 
       const order = await ordersService.create(payload);
       setActiveOrder(order);
+      showView('checkout');
       clearCart();
       pushToast(`Order ${order.orderNumber} created`, 'success');
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Failed to create order';
-      pushToast(message, 'error');
+    } catch (error) {
+      pushToast(errorMessage(error, 'Failed to create order'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -414,10 +492,8 @@ export default function PosPage() {
             : 'Order not found',
         );
       }
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Lookup failed';
-      setLookupError(message);
-      pushToast(message, 'error');
+    } catch (error) {
+      setLookupError(errorMessage(error, 'Lookup failed'));
     } finally {
       setLookupLoading(false);
     }
@@ -427,14 +503,17 @@ export default function PosPage() {
     try {
       const hydrated = await ordersService.getById(order.id);
       setActiveOrder(hydrated);
+      setLookupOpen(false);
+      showView('checkout');
       setCustomerName(hydrated.customerName);
       setCustomerPhone(hydrated.customerPhone);
+      setPhoneError(false);
       setSelectedTableId(hydrated.tableId || '');
       setOrderNote(hydrated.notes || '');
       setCart([]);
       pushToast('Order loaded', 'success');
-    } catch (error: any) {
-      pushToast('Failed to load order', 'error');
+    } catch {
+      setLookupError('Failed to load order');
     }
   };
 
@@ -448,9 +527,8 @@ export default function PosPage() {
         prev.map((order) => (order.id === updated.id ? updated : order)),
       );
       pushToast('Order approved', 'success');
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Failed to approve order';
-      pushToast(message, 'error');
+    } catch (error) {
+      pushToast(errorMessage(error, 'Failed to approve order'), 'error');
     } finally {
       setOrderAction(null);
     }
@@ -466,9 +544,8 @@ export default function PosPage() {
         prev.map((order) => (order.id === updated.id ? updated : order)),
       );
       pushToast('Sent to kitchen', 'success');
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Failed to send to kitchen';
-      pushToast(message, 'error');
+    } catch (error) {
+      pushToast(errorMessage(error, 'Failed to send to kitchen'), 'error');
     } finally {
       setOrderAction(null);
     }
@@ -484,27 +561,26 @@ export default function PosPage() {
         prev.map((order) => (order.id === updated.id ? updated : order)),
       );
       pushToast('Order marked completed', 'success');
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Failed to complete order';
-      pushToast(message, 'error');
+    } catch (error) {
+      pushToast(errorMessage(error, 'Failed to complete order'), 'error');
     } finally {
       setOrderAction(null);
     }
   };
 
-  const handleMarkPaid = async () => {
+  const handleMarkPaid = async (paymentMethod: OrderPaymentMethod) => {
     if (!activeOrder) return;
     setOrderAction('paid');
     try {
-      const updated = await ordersService.markAsPaid(activeOrder.id);
+      const updated = await ordersService.markAsPaid(activeOrder.id, paymentMethod);
       setActiveOrder(updated);
       setLookupResults((prev) =>
         prev.map((order) => (order.id === updated.id ? updated : order)),
       );
+      checkoutHeading.current?.focus();
       pushToast('Payment recorded', 'success');
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Failed to mark as paid';
-      pushToast(message, 'error');
+    } catch (error) {
+      pushToast(errorMessage(error, 'Failed to mark as paid'), 'error');
     } finally {
       setOrderAction(null);
     }
@@ -519,720 +595,516 @@ export default function PosPage() {
   const canMarkPaid =
     activeOrder &&
     activeOrder.paymentStatus !== PaymentStatus.PAID &&
-    ![OrderStatus.CANCELLED, OrderStatus.REJECTED].includes(activeOrder.status);
+    ![OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.PENDING_APPROVAL].includes(activeOrder.status);
 
-  const isCreatingNew = !activeOrder;
+  const total = formatCurrency(activeOrder?.totalAmount ?? customerPanelTotal.total, currency);
+  const shownCount = activeOrder
+    ? activeOrder.orderItems.reduce((count, item) => count + item.quantity, 0)
+    : cartCount;
+  const countLabel = `${shownCount} ${shownCount === 1 ? 'item' : 'items'}`;
 
   if (isLoading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950">
-        <div className="text-center text-slate-200">
-          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-slate-700 border-t-sky-500" />
-          <p className="text-sm tracking-wide text-slate-400">Loading POS…</p>
-        </div>
+      <div className="brew-pos pos-loading" data-theme={theme}>
+        <p role="status">Loading POS…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-950 to-slate-900 text-slate-50">
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
-        <header className="mb-6 flex flex-col gap-3 rounded-2xl border border-slate-800/70 bg-slate-900/70 p-4 shadow-lg shadow-black/30 backdrop-blur-lg sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-sky-500 text-xl font-bold text-white shadow-lg shadow-sky-500/30">
-                POS
-              </div>
-              <div>
-                <p className="text-sm uppercase tracking-[0.2em] text-slate-400">
-                  {businessLocation ? `${businessName} · ${businessLocation}` : businessName}
-                </p>
-                <p className="text-lg font-semibold text-white">Touchscreen Order Console</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-300">Signed in as</span>
-              <span className="rounded-full bg-slate-800/80 px-3 py-1 text-sm font-semibold text-white">
-                {user.fullName}
-              </span>
-              <span
-                className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${
-                  isConnected ? 'bg-emerald-500/20 text-emerald-100' : 'bg-rose-500/20 text-rose-100'
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${isConnected ? 'bg-emerald-300' : 'bg-rose-300'}`}
+    <div className="brew-pos" data-theme={theme} data-view={checkoutOpen ? 'checkout' : 'menu'} ref={station}>
+      <header className="pos-toolbar">
+        <div className="pos-brand">
+          <span className="pos-mark" aria-hidden="true">B</span>
+          <div className="min-w-0">
+            <p className="pos-muted text-xs">{businessName}</p>
+            <h1>Point of sale</h1>
+          </div>
+        </div>
+        <button type="button" className="pos-button sr-only focus:not-sr-only" onClick={() => showView('checkout')}>
+          Go to {activeOrder ? 'order' : 'cart'}
+        </button>
+        <div className="pos-toolbar-actions">
+          <button type="button" className="pos-button" onClick={() => setLookupOpen(true)} disabled={submitting || orderAction !== null}>
+            Find order
+          </button>
+          <button type="button" className="pos-button" aria-label="Register menu" onClick={() => setRegisterOpen(true)}>
+            Register
+          </button>
+        </div>
+        {toast && (
+          <p key={toast.id} role={toast.type === 'error' ? 'alert' : 'status'} className="pos-notice" data-tone={toast.type === 'info' ? 'neutral' : toast.type}>
+            {toast.message}
+          </p>
+        )}
+      </header>
+
+      <p role="status" className="sr-only">
+        {!activeOrder && `${countLabel} in cart. Total ${total}.`}
+      </p>
+
+      <main className="pos-workspace">
+        <section ref={catalog} tabIndex={-1} aria-label="Catalog" className="pos-catalog">
+          <div className="pos-catalog-controls">
+            <div className="pos-catalog-tools">
+              <div className="pos-search">
+                <svg aria-hidden="true" className="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeWidth={2} d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 3a7.5 7.5 0 006.15 13.65z" />
+                </svg>
+                <input
+                  type="search"
+                  aria-label="Search menu items"
+                  value={menuSearch}
+                  onChange={e => {
+                    setMenuPage(0);
+                    setMenuLoading(true);
+                    setMenuSearch(e.target.value);
+                  }}
+                  placeholder="Search menu items"
                 />
-                {isConnected ? 'Online' : 'Offline'}
-              </span>
+              </div>
+
+              {pageCount > 1 && !loadingProducts && (
+                <div className="pos-pager" role="group" aria-label="Menu pages">
+                  <button type="button" className="pos-button" aria-label="Previous menu page" disabled={currentPage === 0} onClick={() => setMenuPage(currentPage - 1)}>‹</button>
+                  <span className="pos-muted tabular-nums" aria-live="polite" aria-label={`Page ${currentPage + 1} of ${pageCount}`}>{currentPage + 1}/{pageCount}</span>
+                  <button type="button" className="pos-button" aria-label="Next menu page" disabled={currentPage + 1 === pageCount} onClick={() => setMenuPage(currentPage + 1)}>›</button>
+                </div>
+              )}
+            </div>
+
+            <div role="group" aria-label="Menu categories" className="pos-categories">
+              {menuCategories.map(cat => (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={selectedCategory === cat}
+                  onClick={() => {
+                    setMenuPage(0);
+                    if (selectedCategory !== cat) setMenuLoading(true);
+                    setSelectedCategory(cat as CategoryFilter);
+                  }}
+                  className="pos-button"
+                >
+                  {categoryLabel(cat)}
+                </button>
+              ))}
+            </div>
+            {activeOrder && <p className="pos-muted text-sm">Close the current order to add items to a new sale.</p>}
+          </div>
+
+          <div ref={gridArea} className="pos-catalog-scroll pos-scroll">
+            {loadingProducts && <p className="pos-empty" role="status">Loading menu…</p>}
+            {!loadingProducts && menuItems.length === 0 && <p className="pos-empty" role="status">No items match this filter.</p>}
+            <div ref={productGrid} className="pos-products">
+              {!loadingProducts && visibleProducts.map(item => {
+                const sized = !!item.sizes?.length;
+                const espresso = isEspressoTile(item);
+                const quickOptions = !sized && hasDrinkOptions(item);
+                const prices = item.sizes?.map(size => Number(size.price)) ?? [];
+                if (item.price != null) prices.push(Number(item.price));
+                const price = formatCurrency(prices.length ? Math.min(...prices) : 0, currency);
+                const tileLabel = espresso ? 'Espresso' : categoryLabel(item.category);
+                const disabled = !!activeOrder || submitting;
+                return (
+                  <article key={item.id} className="pos-product" data-tile={espresso ? 'ESPRESSO' : item.category}>
+                    <button
+                      type="button"
+                      aria-label={sized ? `Choose options for ${item.name}` : `Add ${item.name}`}
+                      title={item.name}
+                      aria-description={sized ? `From ${price}` : price}
+                      disabled={disabled}
+                      className="pos-tile-action"
+                      onClick={() => sized ? setOptionItem(item) : addToCart(item)}
+                    >
+                      <span className="pos-tile-category">{tileLabel}</span>
+                      <span className="pos-tile-name">{item.name}</span>
+                      <span className="pos-product-price">{sized ? 'From ' : ''}{price}</span>
+                    </button>
+                    {quickOptions && (
+                      <button type="button" className="pos-tile-options" aria-label={`Options for ${item.name}`} disabled={disabled} onClick={() => setOptionItem(item)}>
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                          <path d="M4 7h7m4 0h5M4 17h3m4 0h9" />
+                          <circle cx="13" cy="7" r="2" />
+                          <circle cx="9" cy="17" r="2" />
+                        </svg>
+                      </button>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center sm:gap-3">
-            <button
-              onClick={() => {
-                setActiveOrder(null);
-                clearCart();
-                setMobilePanel('MENU');
-              }}
-              className="min-h-[48px] rounded-xl bg-slate-800/70 px-4 text-sm font-semibold text-white shadow-inner shadow-black/40 transition hover:bg-slate-700/80"
-            >
-              New Order
+
+          <div className="pos-cart-bar">
+            <button type="button" className="pos-button pos-primary" onClick={() => showView('checkout')}>
+              <span>
+                {activeOrder ? 'View order' : 'View cart'}
+                <small>{countLabel}</small>
+              </span>
+              <strong>{total}</strong>
             </button>
-            <button
-              onClick={() => router.push('/dashboard/orders')}
-              className="min-h-[48px] rounded-xl bg-slate-800/70 px-4 text-sm font-semibold text-white shadow-inner shadow-black/40 transition hover:bg-slate-700/80"
-            >
-              Open Orders
+          </div>
+        </section>
+
+        <section aria-labelledby="pos-checkout-heading" className="pos-checkout">
+          <header className="pos-cart-header">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 id="pos-checkout-heading" ref={checkoutHeading} tabIndex={-1}>
+                {activeOrder ? activeOrder.orderNumber : 'Cart'}
+              </h2>
+              {activeOrder ? (
+                <span className="pos-badge" data-tone={statusTone(activeOrder.status)}>{getStatusLabel(activeOrder.status)}</span>
+              ) : (
+                <span className="pos-muted text-sm">{countLabel}</span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" className="pos-button pos-back" onClick={() => showView('menu')}>
+                Back to menu
+              </button>
+              {activeOrder ? (
+                <button
+                  type="button"
+                  className="pos-button"
+                  disabled={orderAction !== null}
+                  onClick={() => {
+                    setActiveOrder(null);
+                    clearCart();
+                    showView('menu');
+                  }}
+                >
+                  Close order
+                </button>
+              ) : (
+                <button type="button" className="pos-button pos-danger-quiet" disabled={!cart.length || submitting} onClick={() => setShowClearConfirm(true)}>
+                  Clear cart
+                </button>
+              )}
+            </div>
+          </header>
+
+          <div className="pos-cart-body pos-scroll">
+            {activeOrder ? (
+              <>
+                <div className="pos-order-info">
+                  <div>
+                    <p className="pos-muted text-xs">Customer</p>
+                    <p className="font-semibold">{activeOrder.customerName}</p>
+                    <p className="pos-muted text-sm">{activeOrder.customerPhone}</p>
+                  </div>
+                  <div>
+                    <p className="pos-muted text-xs">Table</p>
+                    <p>{activeOrder.table ? `Table ${activeOrder.table.tableNumber}` : 'No table'}</p>
+                  </div>
+                  <div>
+                    <p className="pos-muted text-xs">Payment</p>
+                    <span className="pos-badge" data-tone={statusTone(activeOrder.paymentStatus)}>
+                      {getStatusLabel(activeOrder.paymentStatus)}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="pos-muted text-xs">Created</p>
+                    <p>{new Date(activeOrder.createdAt).toLocaleString()}</p>
+                  </div>
+                  {activeOrder.notes && <p className="col-span-full break-words">Notes: {activeOrder.notes}</p>}
+                </div>
+                <ul className="pos-lines">
+                  {activeOrder.orderItems.map(item => (
+                    <li key={item.id} className="pos-line">
+                      <div className="min-w-0 break-words">
+                        <p className="font-bold">{item.menuItem?.name || 'Item'}</p>
+                        <p className="pos-muted text-sm">{item.quantity} × {formatCurrency(item.unitPrice, currency)}{item.sizeLabel ? ` · ${item.sizeLabel}` : ''}</p>
+                        {item.notes && <p className="pos-muted text-sm">Note: {item.notes}</p>}
+                      </div>
+                      <strong className="tabular-nums">{formatCurrency(item.subtotal, currency)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Service type">
+                  {(['DINE_IN', 'TAKEAWAY'] as const).map(mode => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className="pos-button"
+                      aria-pressed={serviceMode === mode}
+                      disabled={submitting}
+                      onClick={() => handleServiceModeChange(mode)}
+                    >
+                      {mode === 'DINE_IN' ? 'Dine-in' : 'Takeaway'}
+                    </button>
+                  ))}
+                  {serviceMode === 'DINE_IN' && selectedTable && (
+                    <span className="pos-muted px-1 text-sm">Table {selectedTable.tableNumber}</span>
+                  )}
+                </div>
+
+                <details className="pos-details">
+                  <summary>Customer name and notes{(customerName || orderNote) && <span className="pos-muted text-xs"> · Added</span>}</summary>
+                  <div className="grid gap-2 pb-2">
+                    <label className="pos-label">
+                      Customer name
+                      <input className="pos-field" value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="Walk-in customer" disabled={submitting} />
+                    </label>
+                    <label className="pos-label">
+                      Order notes
+                      <textarea className="pos-field" value={orderNote} onChange={e => setOrderNote(e.target.value)} rows={2} disabled={submitting} />
+                    </label>
+                  </div>
+                </details>
+
+                {cart.length ? (
+                  <ul className="pos-lines">
+                    {cart.map(item => {
+                      const label = [item.menuItem.name, item.sizeLabel, item.notes].filter(Boolean).join(', ');
+                      return (
+                        <li key={item.lineId} className="pos-line pos-cart-line">
+                          <div className="min-w-0 break-words">
+                            <p className="font-bold">{item.menuItem.name}</p>
+                            {item.sizeLabel && <p className="pos-muted text-sm">{item.sizeLabel}</p>}
+                            {item.notes && <p className="pos-muted text-sm">Note: {item.notes}</p>}
+                            <p className="mt-1 text-sm font-semibold tabular-nums">{formatCurrency(item.unitPrice * item.quantity, currency)}</p>
+                          </div>
+                          <div className="pos-stepper">
+                            <button type="button" className="pos-button" aria-label={`Decrease quantity of ${label}`} disabled={submitting} onClick={() => {
+                              if (item.quantity === 1) checkoutHeading.current?.focus({ preventScroll: true });
+                              updateQuantity(item.lineId, item.quantity - 1);
+                            }}>−</button>
+                            <span>{item.quantity}</span>
+                            <button type="button" className="pos-button" aria-label={`Increase quantity of ${label}`} disabled={submitting} onClick={() => updateQuantity(item.lineId, item.quantity + 1)}>+</button>
+                          </div>
+                          <div className="pos-line-tools">
+                            <button type="button" className="pos-button pos-quiet" aria-label={`${item.notes ? 'Edit' : 'Add'} notes for ${label}`} disabled={submitting} onClick={() => openNoteModal(item)}>
+                              {item.notes ? 'Edit notes' : 'Add notes'}
+                            </button>
+                            <button type="button" className="pos-button pos-danger-quiet" aria-label={`Remove ${label}`} disabled={submitting} onClick={() => {
+                              checkoutHeading.current?.focus({ preventScroll: true });
+                              updateQuantity(item.lineId, 0);
+                            }}>
+                              Remove
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="pos-empty">Cart is empty. Add an item from the menu.</p>
+                )}
+              </>
+            )}
+          </div>
+
+          <footer className="pos-cart-footer pos-scroll">
+            {!activeOrder && (
+              <>
+                <label htmlFor="pos-customer-phone" className="pos-label">
+                  Phone number (required)
+                  <input
+                    ref={phoneInput}
+                    id="pos-customer-phone"
+                    className="pos-field"
+                    type="tel"
+                    autoComplete="tel"
+                    required
+                    disabled={submitting}
+                    aria-invalid={phoneError || undefined}
+                    aria-describedby={phoneError ? 'pos-phone-error' : undefined}
+                    value={customerPhone}
+                    onChange={e => {
+                      setCustomerPhone(e.target.value);
+                      if (phoneError && e.target.value.trim()) setPhoneError(false);
+                    }}
+                  />
+                </label>
+                {phoneError && <p id="pos-phone-error" role="alert" className="pos-error text-sm">Enter a phone number to create the order.</p>}
+              </>
+            )}
+            {!activeOrder && taxRate > 0 && (
+              <p className="pos-muted text-xs">
+                Subtotal {formatCurrency(customerPanelTotal.subtotal, currency)} · Tax ({taxRate}%) {formatCurrency(customerPanelTotal.taxAmount, currency)}
+              </p>
+            )}
+            <div className="pos-total">
+              <span>Total</span>
+              <strong>{total}</strong>
+            </div>
+            {!activeOrder && (
+              <>
+                {orderApprovalMode === 'REQUIRES_APPROVAL' && <p className="pos-muted text-xs">Staff approval required before kitchen</p>}
+                <button type="button" className="pos-button pos-primary w-full" onClick={handleCreateOrder} disabled={submitting || !cart.length}>
+                  {submitting ? 'Creating order…' : 'Create order'}
+                </button>
+              </>
+            )}
+            {canApprove && (
+              <button type="button" className="pos-button pos-primary w-full" onClick={handleApproveOrder} disabled={orderAction !== null}>
+                {orderAction === 'approve' ? 'Approving…' : 'Approve & Send'}
+              </button>
+            )}
+            {canMarkPaid && activeOrder && (
+              <OrderPaymentControl key={activeOrder.id} onPay={handleMarkPaid} disabled={orderAction !== null} buttonClassName="pos-button pos-primary w-full">
+                {orderAction === 'paid' ? 'Recording payment…' : 'Mark Paid'}
+              </OrderPaymentControl>
+            )}
+            {canSendToKitchen && (
+              <button type="button" className={`pos-button w-full ${canMarkPaid ? '' : 'pos-primary'}`} onClick={handleSendToKitchen} disabled={orderAction !== null}>
+                {orderAction === 'send' ? 'Sending…' : 'Send to Kitchen'}
+              </button>
+            )}
+            {canComplete && (
+              <button type="button" className={`pos-button w-full ${canMarkPaid ? '' : 'pos-primary'}`} onClick={handleCompleteOrder} disabled={orderAction !== null}>
+                {orderAction === 'complete' ? 'Updating…' : 'Mark Completed'}
+              </button>
+            )}
+          </footer>
+        </section>
+      </main>
+
+      {registerOpen && (
+        <ModalDialog title="Register menu" onDismiss={() => setRegisterOpen(false)}>
+          <p className="font-semibold">{user.fullName}</p>
+          <p className="pos-badge mt-1" data-tone={isConnected ? 'success' : 'warning'}>{isConnected ? 'Live updates on' : 'Live updates off'}</p>
+          <fieldset className="my-4">
+            <legend className="mb-2 text-sm font-semibold">Register theme</legend>
+            <div className="flex flex-wrap gap-2">
+              {(['light', 'dark'] as const).map(option => (
+                <button key={option} type="button" className="pos-button" aria-pressed={theme === option} onClick={() => changeTheme(option)}>
+                  {option === 'light' ? 'Light' : 'Dark'}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <ShiftNavigation role={user.role} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className="pos-button" disabled={submitting || orderAction !== null} onClick={() => {
+              setActiveOrder(null);
+              clearCart();
+              setRegisterOpen(false);
+              showView('menu');
+            }}>
+              New order
             </button>
-            <button
-              onClick={() => router.push('/dashboard')}
-              className="min-h-[48px] rounded-xl bg-sky-400 px-4 text-sm font-semibold text-slate-900 shadow-lg shadow-sky-500/30 transition hover:scale-[1.01]"
-            >
-              Dashboard
-            </button>
-            <button
-              onClick={() => {
-                logout();
-                router.push('/login');
-              }}
-              className="min-h-[48px] rounded-xl border border-slate-600/70 px-4 text-sm font-semibold text-white transition hover:border-slate-300"
-            >
+            <button type="button" className="pos-button" onClick={() => {
+              logout();
+              router.push('/login');
+            }}>
               Logout
             </button>
           </div>
-        </header>
+        </ModalDialog>
+      )}
 
-        <div className="mb-4 flex items-center gap-2 rounded-full border border-slate-800/70 bg-slate-900/70 p-1 lg:hidden">
-          {mobilePanels.map((panel) => (
-            <button
-              key={panel.id}
-              onClick={() => setMobilePanel(panel.id)}
-              aria-pressed={mobilePanel === panel.id}
-              className={`flex-1 rounded-full px-4 py-2 text-sm font-semibold transition ${
-                mobilePanel === panel.id
-                  ? 'bg-sky-400 text-slate-900 shadow shadow-sky-500/30'
-                  : 'text-slate-200 hover:bg-slate-800/70'
-              }`}
-            >
-              {panel.label}
+      {lookupOpen && (
+        <ModalDialog title="Find order" onDismiss={() => setLookupOpen(false)}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Look up by">
+            {(['PHONE', 'ORDER'] as const).map(mode => (
+              <button key={mode} type="button" className="pos-button" aria-pressed={lookupMode === mode} onClick={() => setLookupMode(mode)}>
+                {mode === 'PHONE' ? 'Phone' : 'Order number'}
+              </button>
+            ))}
+          </div>
+          <form className="pos-lookup-form mt-3" onSubmit={e => {
+            e.preventDefault();
+            if (!lookupLoading) void handleLookupSearch();
+          }}>
+            <input
+              type={lookupMode === 'PHONE' ? 'tel' : 'text'}
+              value={lookupValue}
+              onChange={e => setLookupValue(e.target.value)}
+              aria-label={lookupMode === 'PHONE' ? 'Find order by phone number' : 'Find order by order number'}
+              placeholder={lookupMode === 'PHONE' ? 'Phone number' : 'Order number'}
+              className="pos-field"
+            />
+            <button type="submit" className="pos-button pos-primary" disabled={lookupLoading}>
+              {lookupLoading ? 'Searching…' : 'Search'}
             </button>
-          ))}
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-12">
-          {/* Categories + Lookup */}
-          <section className={`lg:col-span-3 ${mobilePanel === 'MENU' ? 'block' : 'hidden lg:block'}`}>
-            <div className="flex h-full flex-col gap-4">
-              <div className="rounded-2xl border border-slate-800/70 bg-slate-900/70 p-4 shadow-lg shadow-black/30 backdrop-blur">
-                <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Categories</p>
-                <div className="mt-3 flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
-                  {menuCategories.map((cat) => (
-                    <button
-                      key={cat}
-                      onClick={() => setSelectedCategory(cat as CategoryFilter)}
-                      className={`w-full rounded-xl px-4 py-3 text-left text-sm font-semibold transition ${
-                        selectedCategory === cat
-                          ? 'bg-sky-400 text-slate-900 shadow-lg shadow-sky-500/30'
-                          : 'bg-slate-800/70 text-slate-200 hover:bg-slate-800/90'
-                      }`}
-                    >
-                      {categoryLabel(cat)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800/70 bg-slate-900/70 p-4 shadow-lg shadow-black/30 backdrop-blur">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Customer Lookup</p>
-                    <h3 className="text-lg font-semibold text-white">QR & Phone Orders</h3>
-                  </div>
-                  <div className="flex rounded-full bg-slate-800/70 p-1">
-                    {(['PHONE', 'ORDER'] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        onClick={() => setLookupMode(mode)}
-                        className={`min-w-[96px] rounded-full px-3 py-2 text-xs font-semibold ${
-                          lookupMode === mode
-                            ? 'bg-sky-400 text-slate-900 shadow-lg shadow-sky-500/20'
-                            : 'text-white'
-                        }`}
-                      >
-                        {mode === 'PHONE' ? 'Phone' : 'Order #'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <input
-                    value={lookupValue}
-                    onChange={(e) => setLookupValue(e.target.value)}
-                    placeholder={lookupMode === 'PHONE' ? 'Phone number' : 'Order number'}
-                    className="w-full rounded-xl border border-slate-800/70 bg-slate-900/60 px-4 py-3 text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                  />
-                  <button
-                    onClick={handleLookupSearch}
-                    disabled={lookupLoading}
-                    className="min-h-[48px] rounded-xl bg-sky-400 px-4 text-sm font-semibold text-slate-900 shadow-lg shadow-sky-500/30 hover:scale-[1.01] disabled:opacity-60"
-                  >
-                    {lookupLoading ? 'Searching' : 'Search'}
+          </form>
+          {lookupError && <p role="alert" className="pos-error mt-2 text-sm">{lookupError}</p>}
+          {lookupResults.length > 0 && (
+            <ul className="pos-lines mt-3">
+              {lookupResults.map(order => (
+                <li key={order.id}>
+                  <button type="button" className="pos-button pos-lookup-result" onClick={() => handleSelectOrder(order)}>
+                    <span className="min-w-0 break-words">
+                      <strong className="block">{order.orderNumber}</strong>
+                      <span className="pos-muted block text-xs">{order.customerName} · {order.customerPhone}</span>
+                      <span className="pos-muted block text-xs">
+                        {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {formatCurrency(order.totalAmount, currency)}
+                      </span>
+                    </span>
+                    <span className="pos-badge" data-tone={statusTone(order.status)}>{getStatusLabel(order.status)}</span>
                   </button>
-                </div>
-                {lookupError && <p className="mt-2 text-sm text-rose-200">{lookupError}</p>}
-                <div className="mt-3 space-y-2 max-h-64 overflow-y-auto pr-1">
-                  {lookupResults.length === 0 && !lookupLoading && !lookupError && (
-                    <p className="text-sm text-slate-300">No results yet.</p>
-                  )}
-                  {lookupResults.map((order) => (
-                    <button
-                      key={order.id}
-                      onClick={() => handleSelectOrder(order)}
-                      className="w-full rounded-xl border border-slate-800/70 bg-slate-900/60 p-3 text-left transition hover:border-sky-400/50"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{order.orderNumber}</p>
-                          <p className="text-xs text-slate-300">
-                            {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{' '}
-                            · {formatCurrency(order.totalAmount, currency)}
-                          </p>
-                          <p className="text-xs text-slate-300">
-                            {order.customerName} · {order.customerPhone}
-                          </p>
-                        </div>
-                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClasses[order.status]}`}>
-                          {getStatusLabel(order.status)}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </section>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ModalDialog>
+      )}
 
-          {/* Menu / Products */}
-          <section className={`lg:col-span-6 ${mobilePanel === 'MENU' ? 'block' : 'hidden lg:block'}`}>
-            <div className="rounded-2xl border border-slate-800/70 bg-slate-900/70 p-4 shadow-lg shadow-black/30 backdrop-blur">
-              <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-800/70 bg-slate-900/60 px-3 py-2">
-                <svg className="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 3a7.5 7.5 0 006.15 13.65z" />
-                </svg>
-                <input
-                  value={menuSearch}
-                  onChange={(e) => setMenuSearch(e.target.value)}
-                  placeholder="Search menu items..."
-                  className="w-full bg-transparent text-base text-white placeholder:text-slate-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {menuLoading ? (
-                  <div className="col-span-full flex items-center justify-center py-10 text-slate-300">
-                    Loading menu...
-                  </div>
-                ) : menuItems.length === 0 ? (
-                  <div className="col-span-full rounded-xl border border-dashed border-slate-700/70 px-4 py-8 text-center text-slate-300">
-                    No items match this filter.
-                  </div>
-                ) : (
-                  menuItems.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => addToCart(item)}
-                      className="group relative flex min-h-[120px] flex-col overflow-hidden rounded-2xl border border-slate-800/70 bg-slate-900/70 p-3 text-left shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:border-sky-400/60 hover:shadow-sky-500/20"
-                    >
-                      {item.imageUrl && (
-                        <div className="absolute inset-0 opacity-10 transition duration-300 group-hover:opacity-20">
-                          <img
-                            src={`${baseMediaUrl}${item.imageUrl}`}
-                            alt={item.name}
-                            className="h-full w-full object-cover"
-                          />
-                        </div>
-                      )}
-                      <div className="relative z-10 flex flex-col gap-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                              {categoryLabel(item.category)}
-                            </p>
-                            <p className="text-lg font-semibold text-white">{item.name}</p>
-                          </div>
-                          <span className="rounded-full bg-slate-800/80 px-3 py-1 text-sm font-semibold text-white shadow-inner shadow-black/40">
-                            {formatCurrency(resolveMenuPrice(item), currency)}
-                          </span>
-                        </div>
-                        {item.sizes && item.sizes.length > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {item.sizes.map((size) => (
-                              <span
-                                key={size.label}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  addToCart(item, size.label);
-                                }}
-                                className="cursor-pointer rounded-full bg-slate-800/70 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800/90"
-                              >
-                                {size.label} · {formatCurrency(Number(size.price), currency)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* Cart + Summary */}
-          <section className={`lg:col-span-3 ${mobilePanel === 'MENU' ? 'hidden lg:block' : 'block'}`}>
-            <div className={`${mobilePanel === 'CART' ? 'block' : 'hidden lg:block'}`}>
-              <div className="flex h-full flex-col gap-4 rounded-2xl border border-slate-800/70 bg-slate-900/70 p-4 shadow-lg shadow-black/30 backdrop-blur">
-                {!isCreatingNew && activeOrder && (
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Loaded Order</p>
-                      <h2 className="text-2xl font-semibold text-white">
-                        {activeOrder.orderNumber}
-                      </h2>
-                    </div>
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClasses[activeOrder.status]}`}>
-                      {getStatusLabel(activeOrder.status)}
-                    </span>
-                  </div>
-                )}
-
-                {isCreatingNew ? (
-                  <>
-                    <div className="space-y-3 overflow-auto rounded-xl bg-slate-900/50 p-3">
-                      {cart.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center gap-2 py-8 text-slate-300">
-                        <span className="text-lg font-semibold">Cart is Empty</span>
-                      </div>
-                      ) : (
-                        cart.map((item) => (
-                          <div
-                            key={`${item.menuItem.id}-${item.sizeLabel || 'default'}`}
-                            className="flex items-start gap-3 rounded-xl border border-slate-800/70 bg-slate-900/60 p-3"
-                          >
-                            <div className="flex-1">
-                              <p className="text-base font-semibold text-white">{item.menuItem.name}</p>
-                              {item.sizeLabel && (
-                                <p className="text-xs uppercase tracking-wide text-slate-300">
-                                  {item.sizeLabel}
-                                </p>
-                              )}
-                              {item.notes && (
-                                <p className="text-xs text-slate-300">Note: {item.notes}</p>
-                              )}
-                              <p className="mt-1 text-sm text-slate-100">
-                                {formatCurrency(item.unitPrice * item.quantity, currency)}
-                              </p>
-                            </div>
-                            <div className="flex flex-col items-center gap-2">
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={() => updateQuantity(item.menuItem.id, item.quantity - 1, item.sizeLabel)}
-                                  className="h-10 w-10 rounded-xl bg-slate-800/80 text-xl font-bold text-white hover:bg-slate-700/80"
-                                >
-                                  –
-                                </button>
-                                <span className="min-w-[36px] text-center text-lg font-semibold text-white">
-                                  {item.quantity}
-                                </span>
-                                <button
-                                  onClick={() => updateQuantity(item.menuItem.id, item.quantity + 1, item.sizeLabel)}
-                                  className="h-10 w-10 rounded-xl bg-sky-500 text-xl font-bold text-white shadow-lg shadow-sky-500/30 hover:bg-sky-400"
-                                >
-                                  +
-                                </button>
-                              </div>
-                              <button
-                                onClick={() => openNoteModal(item)}
-                                className="w-full rounded-lg bg-slate-800/70 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800/90"
-                              >
-                                {item.notes ? 'Edit Notes' : 'Add Notes'}
-                              </button>
-                              <button
-                                onClick={() => updateQuantity(item.menuItem.id, 0, item.sizeLabel)}
-                                className="w-full rounded-lg bg-rose-500/20 px-3 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-500/30"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="grid gap-3 rounded-xl bg-slate-900/50 p-3 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <label className="text-sm text-slate-200">Customer Name</label>
-                        <input
-                          value={customerName}
-                          onChange={(e) => setCustomerName(e.target.value)}
-                          className="w-full rounded-xl border border-slate-800/70 bg-slate-900/60 px-4 py-3 text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                          placeholder="Walk-in"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-sm text-slate-200">Phone Number</label>
-                        <input
-                          value={customerPhone}
-                          onChange={(e) => setCustomerPhone(e.target.value)}
-                          className="w-full rounded-xl border border-slate-800/70 bg-slate-900/60 px-4 py-3 text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                          placeholder="0812..."
-                        />
-                      </div>
-                    <div className="space-y-2 sm:col-span-2">
-                      <label className="text-sm text-slate-200">Dine in / Takeaway</label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {(['DINE_IN', 'TAKEAWAY'] as const).map((mode) => (
-                          <button
-                              key={mode}
-                              onClick={() => handleServiceModeChange(mode)}
-                              className={`min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold ${
-                                serviceMode === mode
-                                  ? 'border-sky-400 bg-sky-400/20 text-white'
-                                  : 'border-slate-800/70 bg-slate-900/60 text-slate-200 hover:bg-slate-800/80'
-                              }`}
-                            >
-                            {mode === 'DINE_IN' ? 'Dine-In' : 'Takeaway'}
-                          </button>
-                        ))}
-                      </div>
-                      {serviceMode === 'DINE_IN' && selectedTable && (
-                        <p className="mt-2 text-xs text-slate-300">
-                          Table {selectedTable.tableNumber}
-                        </p>
-                      )}
-                    </div>
-                      <div className="sm:col-span-2 space-y-2">
-                        <label className="text-sm text-slate-200">Order Notes</label>
-                        <textarea
-                          value={orderNote}
-                          onChange={(e) => setOrderNote(e.target.value)}
-                          rows={3}
-                          className="w-full rounded-xl border border-slate-800/70 bg-slate-900/60 px-4 py-3 text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                          placeholder="Allergy, special request..."
-                        />
-                      </div>
-                    </div>
-
-                    <div className="lg:hidden">
-                      <button
-                        onClick={() => setMobilePanel('SUMMARY')}
-                        className="w-full min-h-[48px] rounded-xl bg-sky-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 transition hover:bg-sky-400"
-                      >
-                        Review totals & submit
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  activeOrder && (
-                    <div className="flex flex-col gap-3">
-                      <div className="rounded-xl border border-slate-800/70 bg-slate-900/60 p-3">
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Customer</p>
-                            <p className="text-sm font-semibold text-white">{activeOrder.customerName}</p>
-                            <p className="text-xs text-slate-300">{activeOrder.customerPhone}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Table</p>
-                            <p className="text-sm font-semibold text-white">
-                              {activeOrder.table ? `Table ${activeOrder.table.tableNumber}` : 'No table'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Payment</p>
-                            <span
-                              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${paymentClasses[activeOrder.paymentStatus]}`}
-                            >
-                              {getStatusLabel(activeOrder.paymentStatus)}
-                            </span>
-                          </div>
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Created</p>
-                            <p className="text-sm text-slate-200">
-                              {new Date(activeOrder.createdAt).toLocaleString()}
-                            </p>
-                          </div>
-                        </div>
-                        {activeOrder.notes && (
-                          <p className="mt-2 text-sm text-slate-200">Notes: {activeOrder.notes}</p>
-                        )}
-                      </div>
-
-                      <div className="space-y-2 rounded-xl border border-slate-800/70 bg-slate-900/60 p-3">
-                        {activeOrder.orderItems.map((item) => (
-                          <div
-                            key={item.id}
-                            className="flex items-center justify-between rounded-lg bg-slate-900/60 px-3 py-2"
-                          >
-                            <div>
-                              <p className="text-sm font-semibold text-white">
-                                {item.menuItem?.name || 'Item'}
-                              </p>
-                              <p className="text-xs text-slate-300">
-                                {item.quantity} × {formatCurrency(item.unitPrice, currency)}
-                                {item.sizeLabel ? ` · ${item.sizeLabel}` : ''}
-                              </p>
-                              {item.notes && <p className="text-xs text-slate-400">Note: {item.notes}</p>}
-                            </div>
-                            <p className="text-sm font-semibold text-slate-100">
-                              {formatCurrency(item.subtotal, currency)}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="lg:hidden">
-                        <button
-                          onClick={() => setMobilePanel('SUMMARY')}
-                          className="w-full min-h-[48px] rounded-xl bg-sky-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 transition hover:bg-sky-400"
-                        >
-                          View order actions
-                        </button>
-                      </div>
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-
-            <div className={`mt-4 ${mobilePanel === 'SUMMARY' ? 'block' : 'hidden lg:block'}`}>
-              <div className="rounded-2xl border border-slate-800/70 bg-slate-900/70 p-4 shadow-lg shadow-black/30 backdrop-blur">
-                <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Summary</p>
-                <h3 className="text-lg font-semibold text-white">Totals</h3>
-                <p className="mt-1 text-xs text-slate-300">
-                  Workflow: {orderApprovalMode === 'REQUIRES_APPROVAL' ? 'Staff approval before kitchen' : 'Direct to kitchen'}
-                </p>
-                <div className="mt-3 space-y-2 rounded-xl bg-slate-900/60 p-3">
-                  <div className="flex items-center justify-between text-sm text-slate-200">
-                    <span>Subtotal</span>
-                    <span>
-                      {isCreatingNew
-                        ? formatCurrency(customerPanelTotal.subtotal, currency)
-                        : formatCurrency(activeOrder?.totalAmount || 0, currency)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm text-slate-200">
-                    <span>Tax</span>
-                    <span>
-                      {taxRate > 0
-                        ? `${formatCurrency(customerPanelTotal.taxAmount, currency)} (${taxRate}%)`
-                        : 'Included / N/A'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-base font-semibold text-white">
-                    <span>Total</span>
-                    <span>
-                      {isCreatingNew
-                        ? formatCurrency(customerPanelTotal.total, currency)
-                        : formatCurrency(activeOrder?.totalAmount || 0, currency)}
-                    </span>
-                  </div>
-                </div>
-                {isCreatingNew ? (
-                  <div className="mt-3 space-y-2">
-                    <button
-                      onClick={handleCreateOrder}
-                      disabled={submitting}
-                      className="w-full min-h-[52px] rounded-xl bg-sky-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 transition hover:bg-sky-400 disabled:opacity-60"
-                    >
-                      {submitting ? 'Submitting...' : 'Confirm / Accept Order'}
-                    </button>
-                    <button
-                      onClick={() => setShowClearConfirm(true)}
-                      className="w-full min-h-[48px] rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-semibold text-white hover:bg-slate-800/80"
-                    >
-                      Clear Cart
-                    </button>
-                  </div>
-                ) : (
-                  <div className="mt-3 space-y-2">
-                    {canApprove && (
-                      <button
-                        onClick={handleApproveOrder}
-                        disabled={orderAction !== null}
-                        className="w-full min-h-[52px] rounded-xl bg-emerald-500 text-sm font-semibold text-white shadow-lg shadow-emerald-500/30 hover:bg-emerald-600 disabled:opacity-60"
-                      >
-                        {orderAction === 'approve' ? 'Approving...' : 'Approve & Send'}
-                      </button>
-                    )}
-                    {canSendToKitchen && (
-                      <button
-                        onClick={handleSendToKitchen}
-                        disabled={orderAction !== null}
-                        className="w-full min-h-[52px] rounded-xl bg-sky-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 hover:bg-sky-400 disabled:opacity-60"
-                      >
-                        {orderAction === 'send' ? 'Sending...' : 'Send to Kitchen'}
-                      </button>
-                    )}
-                    {canComplete && (
-                      <button
-                        onClick={handleCompleteOrder}
-                        disabled={orderAction !== null}
-                        className="w-full min-h-[52px] rounded-xl bg-sky-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 hover:bg-sky-600 disabled:opacity-60"
-                      >
-                        {orderAction === 'complete' ? 'Updating...' : 'Mark Completed'}
-                      </button>
-                    )}
-                    {canMarkPaid && (
-                      <button
-                        onClick={handleMarkPaid}
-                        disabled={orderAction !== null}
-                        className="w-full min-h-[52px] rounded-xl bg-amber-500 text-sm font-semibold text-white shadow-lg shadow-amber-500/30 hover:bg-amber-600 disabled:opacity-60"
-                      >
-                        {orderAction === 'paid' ? 'Updating...' : 'Mark Paid'}
-                      </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        setActiveOrder(null);
-                        pushToast('Detached order', 'info');
-                        setMobilePanel('MENU');
-                      }}
-                      className="w-full min-h-[48px] rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-semibold text-white hover:bg-slate-800/80"
-                    >
-                      Close Order
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
+      {optionItem && (
+        <ProductOptions
+          item={optionItem}
+          currency={currency}
+          onDismiss={() => setOptionItem(null)}
+          onAdd={(sizeLabel, notes) => {
+            addToCart(optionItem, sizeLabel, notes);
+            setOptionItem(null);
+          }}
+        />
+      )}
 
       {showNoteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800/70 bg-slate-900 p-6 text-white shadow-2xl">
-            <h4 className="text-lg font-semibold">Item notes</h4>
-            <p className="mt-2 text-sm text-slate-300">
-              Add special requests or prep instructions.
-            </p>
-            <textarea
-              value={noteDraft}
-              onChange={(e) => setNoteDraft(e.target.value)}
-              rows={4}
-              className="mt-4 w-full rounded-xl border border-slate-800/70 bg-slate-900/60 px-4 py-3 text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-              placeholder="No dairy, extra hot, cut in half..."
-            />
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                onClick={closeNoteModal}
-                className="min-h-[48px] rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-semibold text-white hover:bg-slate-800/80"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={saveNoteModal}
-                className="min-h-[48px] rounded-xl bg-sky-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 hover:bg-sky-400"
-              >
-                Save Note
-              </button>
-            </div>
+        <ModalDialog title="Item notes" onDismiss={closeNoteModal}>
+          <label className="pos-label">
+            Special requests or prep instructions
+            <textarea className="pos-field" value={noteDraft} onChange={e => setNoteDraft(e.target.value)} rows={4} />
+          </label>
+          <div className="pos-dialog-actions">
+            <button type="button" className="pos-button" onClick={closeNoteModal}>Cancel</button>
+            <button type="button" className="pos-button pos-primary" onClick={saveNoteModal}>Save note</button>
           </div>
-        </div>
+        </ModalDialog>
       )}
 
       {showTableModal && serviceMode === 'DINE_IN' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800/70 bg-slate-900 p-6 text-white shadow-2xl">
-            <h4 className="text-lg font-semibold">Select table</h4>
-            <p className="mt-2 text-sm text-slate-300">
-              Assign a table to this dine-in order.
-            </p>
-            {tables.length > 0 ? (
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                {tables.map((table) => (
-                  <button
-                    key={table.id}
-                    type="button"
-                    onClick={() => handleTableSelect(table.id)}
-                    className={`min-h-[48px] rounded-xl border px-3 py-2 text-sm font-semibold ${
-                      selectedTableId === table.id
-                        ? 'border-sky-400 bg-sky-400/20 text-white'
-                        : 'border-slate-700/70 bg-slate-900/60 text-slate-200 hover:bg-slate-800/80'
-                    }`}
-                  >
-                    Table {table.tableNumber}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-4 text-sm text-slate-300">No tables available.</p>
-            )}
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => handleTableSelect('')}
-                className="min-h-[48px] rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-semibold text-white hover:bg-slate-800/80"
-              >
-                No table
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowTableModal(false)}
-                className="min-h-[48px] rounded-xl bg-sky-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/30 hover:bg-sky-400"
-              >
-                Done
-              </button>
+        <ModalDialog title="Select table" onDismiss={() => setShowTableModal(false)}>
+          {tables.length ? (
+            <div className="grid grid-cols-2 gap-2">
+              {tables.map(table => (
+                <button key={table.id} type="button" className="pos-button" aria-pressed={selectedTableId === table.id} onClick={() => handleTableSelect(table.id)}>
+                  Table {table.tableNumber}
+                </button>
+              ))}
             </div>
+          ) : (
+            <p className="pos-muted">No tables available.</p>
+          )}
+          <div className="pos-dialog-actions">
+            <button type="button" className="pos-button" onClick={() => handleTableSelect('')}>No table</button>
+            <button type="button" className="pos-button pos-primary" onClick={() => setShowTableModal(false)}>Done</button>
           </div>
-        </div>
+        </ModalDialog>
       )}
 
       {showClearConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800/70 bg-slate-900 p-6 text-white shadow-2xl">
-            <h4 className="text-lg font-semibold">Clear cart?</h4>
-            <p className="mt-2 text-sm text-slate-300">
-              This removes all items and resets customer details.
-            </p>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                onClick={() => setShowClearConfirm(false)}
-                className="min-h-[48px] rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-semibold text-white hover:bg-slate-800/80"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  clearCart();
-                  setShowClearConfirm(false);
-                }}
-                className="min-h-[48px] rounded-xl bg-rose-500 text-sm font-semibold text-white shadow-lg shadow-rose-500/30 hover:bg-rose-600"
-              >
-                Clear Now
-              </button>
-            </div>
+        <ModalDialog title="Clear cart?" onDismiss={() => setShowClearConfirm(false)} fallbackFocus={checkoutHeading.current}>
+          <p className="pos-muted">This removes all items and resets customer details.</p>
+          <div className="pos-dialog-actions">
+            <button type="button" className="pos-button" onClick={() => setShowClearConfirm(false)}>Cancel</button>
+            <button type="button" className="pos-button pos-danger" onClick={() => {
+              clearCart();
+              setShowClearConfirm(false);
+              requestAnimationFrame(() => checkoutHeading.current?.focus());
+            }}>
+              Clear cart
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
-
-      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`pointer-events-auto min-w-[260px] rounded-xl px-4 py-3 text-sm font-semibold shadow-lg ${
-              toast.type === 'success'
-                ? 'bg-emerald-500 text-white shadow-emerald-500/30'
-                : toast.type === 'error'
-                  ? 'bg-rose-500 text-white shadow-rose-500/30'
-                  : 'bg-slate-800 text-white shadow-slate-900'
-            }`}
-          >
-            {toast.message}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

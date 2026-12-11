@@ -1,0 +1,81 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Lang (en-NZ) >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 4036 >>
+stream
+0.078 0.400 0.325 rg 49 771 36 4 re f
+BT /F2 11 Tf 0.078 0.400 0.325 rg 1 0 0 1 49 749 Tm (BREWPOINT) Tj ET
+BT /F2 28 Tf 0.090 0.145 0.122 rg 1 0 0 1 49 711 Tm (POS changes completed) Tj ET
+BT /F1 11 Tf 0.251 0.337 0.290 rg 1 0 0 1 49 689 Tm (Web point of sale | 11 December 2026) Tj ET
+0.796 0.839 0.808 RG 0.7 w 49 674 m 546 674 l S
+0.078 0.400 0.325 rg 49 649 4 11 re f
+BT /F2 12 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 650 Tm (Desktop and landscape tablet) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 633 Tm (Expanded the catalog and widened the cart. The total and next action stay visible) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 618 Tm (while the cart item list scrolls.) Tj ET
+0.078 0.400 0.325 rg 49 595 4 11 re f
+BT /F2 12 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 596 Tm (Phone and narrow tablet) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 579 Tm (Shortened the header and added a bottom View cart button with the item count) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 564 Tm (and total. The cart, order details, and Create order action share one view.) Tj ET
+0.078 0.400 0.325 rg 49 541 4 11 re f
+BT /F2 12 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 542 Tm (Catalog and order lookup) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 525 Tm (Moved Find order to the toolbar. Search and wrapping category buttons sit above) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 510 Tm (the product tiles, so every category can be reached without sideways scrolling.) Tj ET
+0.078 0.400 0.325 rg 49 487 4 11 re f
+BT /F2 12 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 488 Tm (Checkout and order feedback) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 471 Tm (Moved the required phone field beside checkout and collapsed optional customer) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 456 Tm (details and order notes. Item counts and totals update as quantities change.) Tj ET
+0.078 0.400 0.325 rg 49 433 4 11 re f
+BT /F2 12 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 434 Tm (Themes and interaction) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 417 Tm (Added Light and Dark themes under Register menu. Light is the default and the) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 402 Tm (browser remembers the selection. Buttons have visible focus and press feedback.) Tj ET
+0.078 0.400 0.325 rg 49 379 4 11 re f
+BT /F2 12 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 380 Tm (Payment, kitchen, and register controls) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 363 Tm (Updated action colors and emphasized the current step. Existing payment and) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 348 Tm (kitchen actions remain available when applicable. Install prompts stay off the POS.) Tj ET
+0.796 0.839 0.808 RG 0.7 w 49 317 m 546 317 l S
+BT /F2 14 Tf 0.078 0.400 0.325 rg 1 0 0 1 49 293 Tm (Validation) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 49 274 Tm (Both themes passed browser checks at 390, 768, 1024, and 1440 px, including) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 49 259 Tm (keyboard navigation, size selection, multi-item checkout, missing-phone validation,) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 49 244 Tm (existing-order payment, kitchen actions, and long carts. Tested action labels met) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 49 229 Tm (the 4.5:1 contrast target. The isolated production build passed.) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 49 214 Tm (The 200% reflow and phone keyboard checks used browser simulation and test data.) Tj ET
+0.961 0.953 0.925 rg 49 81 497 92 re f
+BT /F2 14 Tf 0.078 0.400 0.325 rg 1 0 0 1 64 150 Tm (Release status) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 132 Tm (The new POS is in the workspace. The live site is serving the prior release.) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 117 Tm (A build check briefly disrupted live assets. The prior release was restored,) Tj ET
+BT /F1 11 Tf 0.090 0.145 0.122 rg 1 0 0 1 64 102 Tm (and checks passed for seven live routes and all 21 linked assets.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Title (BrewPoint POS changes completed) /Subject (Implementation and validation summary) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000078 00000 n 
+0000000135 00000 n 
+0000000271 00000 n 
+0000000368 00000 n 
+0000000470 00000 n 
+0000004557 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+4668
+%%EOF

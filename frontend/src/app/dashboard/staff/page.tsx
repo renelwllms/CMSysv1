@@ -269,12 +269,12 @@ export default function StaffPage() {
       const roleName = shift.roleOnShift?.name || 'General';
       const title = isStaff ? roleName : `${staffName} - ${roleName}`;
       const statusColor = {
-        SCHEDULED: '#f59e0b',
-        PUBLISHED: '#10b981',
+        SCHEDULED: 'var(--brew-warning-ink)',
+        PUBLISHED: 'var(--accent)',
         COMPLETED: '#6b7280',
-        CANCELLED: '#ef4444',
+        CANCELLED: 'var(--brew-danger)',
       } as const;
-      const color = statusColor[shift.status] || '#6366f1';
+      const color = statusColor[shift.status] || 'var(--accent)';
       return {
         id: shift.id,
         title,
@@ -525,7 +525,7 @@ export default function StaffPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading...</p>
         </div>
       </div>
@@ -535,7 +535,7 @@ export default function StaffPage() {
   if (!staffSettings.staffModuleEnabled) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <nav className="bg-white shadow-sm border-b border-gray-200">
+        <nav className="brew-page-header">
           <div className="px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between h-16 items-center">
               <button
@@ -560,7 +560,7 @@ export default function StaffPage() {
             {(isAdmin || isManager) && (
               <button
                 onClick={() => router.push('/dashboard/settings')}
-                className="mt-6 inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                className="mt-6 inline-flex items-center px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors"
               >
                 Open Settings
               </button>
@@ -573,7 +573,7 @@ export default function StaffPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 items-center">
             <div className="flex items-center space-x-4">
@@ -592,7 +592,7 @@ export default function StaffPage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="brew-content">
         <div className="border-b border-gray-200 mb-6">
           <nav className="-mb-px flex space-x-8">
             {(isAdmin || isManager) && (
@@ -601,7 +601,7 @@ export default function StaffPage() {
                   onClick={() => setActiveTab('directory')}
                   className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                     activeTab === 'directory'
-                      ? 'border-indigo-500 text-indigo-600'
+                      ? 'border-brand text-brand'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                   }`}
                 >
@@ -611,7 +611,7 @@ export default function StaffPage() {
                   onClick={() => setActiveTab('roster')}
                   className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                     activeTab === 'roster'
-                      ? 'border-indigo-500 text-indigo-600'
+                      ? 'border-brand text-brand'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                   }`}
                 >
@@ -624,7 +624,7 @@ export default function StaffPage() {
                 onClick={() => setActiveTab('my')}
                 className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                   activeTab === 'my'
-                    ? 'border-indigo-500 text-indigo-600'
+                    ? 'border-brand text-brand'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
@@ -650,7 +650,7 @@ export default function StaffPage() {
                 </button>
                 <button
                   onClick={() => openStaffModal()}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700"
+                  className="px-4 py-2 bg-brand text-white rounded-lg text-sm hover:bg-brand-strong"
                 >
                   Add Staff
                 </button>
@@ -711,7 +711,7 @@ export default function StaffPage() {
                         <td className="px-6 py-4 text-right space-x-2">
                           <button
                             onClick={() => openStaffModal(member)}
-                            className="text-indigo-600 hover:text-indigo-800 text-sm"
+                            className="text-brand hover:text-brand-strong text-sm"
                           >
                             Edit
                           </button>
@@ -754,7 +754,7 @@ export default function StaffPage() {
                 </button>
                 <button
                   onClick={() => openShiftModal()}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700"
+                  className="px-4 py-2 bg-brand text-white rounded-lg text-sm hover:bg-brand-strong"
                 >
                   Create Shift
                 </button>
@@ -882,7 +882,7 @@ export default function StaffPage() {
                   return (
                     <div className="flex flex-col">
                       <span className="fc-daygrid-day-number">{arg.dayNumberText}</span>
-                      {count > 0 && <span className="text-xs text-indigo-600 mt-1">{count} staff</span>}
+                      {count > 0 && <span className="text-xs text-brand mt-1">{count} staff</span>}
                     </div>
                   );
                 }}
@@ -1030,7 +1030,7 @@ export default function StaffPage() {
                             : staffForm.jobRoleIds.filter((id) => id !== role.id);
                           setStaffForm({ ...staffForm, jobRoleIds: next });
                         }}
-                        className="h-4 w-4 text-indigo-600 border-gray-300 rounded"
+                        className="h-4 w-4 text-brand border-gray-300 rounded"
                       />
                       <span>{role.name}</span>
                     </label>
@@ -1054,7 +1054,7 @@ export default function StaffPage() {
               </button>
               <button
                 onClick={saveStaff}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm"
+                className="px-4 py-2 bg-brand text-white rounded-lg text-sm"
               >
                 Save Staff
               </button>
@@ -1082,7 +1082,7 @@ export default function StaffPage() {
               />
               <button
                 onClick={createRole}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm"
+                className="px-4 py-2 bg-brand text-white rounded-lg text-sm"
               >
                 Add
               </button>
@@ -1188,7 +1188,7 @@ export default function StaffPage() {
               </button>
               <button
                 onClick={saveShift}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm"
+                className="px-4 py-2 bg-brand text-white rounded-lg text-sm"
               >
                 Save Shift
               </button>

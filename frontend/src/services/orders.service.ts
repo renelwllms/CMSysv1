@@ -1,6 +1,8 @@
 import axios from '../lib/axios';
 import { Order, OrderStatus, PaymentStatus, OrderStats } from '../types';
 
+export type OrderPaymentMethod = 'CASH' | 'QRIS' | 'BANK_TRANSFER';
+
 export interface CreateOrderData {
   customerName: string;
   customerPhone: string;
@@ -18,12 +20,17 @@ export interface CreateOrderData {
 }
 
 export const ordersService = {
-  async getAll(status?: OrderStatus, paymentStatus?: PaymentStatus): Promise<Order[]> {
+  async getPosPopularItems(signal: AbortSignal): Promise<string[]> {
+    const { data } = await axios.get<string[]>('/orders/pos/popular-items', { signal, timeout: 1500 });
+    return data;
+  },
+
+  async getAll(status?: OrderStatus, paymentStatus?: PaymentStatus, signal?: AbortSignal): Promise<Order[]> {
     const params = new URLSearchParams();
     if (status) params.append('status', status);
     if (paymentStatus) params.append('paymentStatus', paymentStatus);
 
-    const { data } = await axios.get<Order[]>(`/orders?${params.toString()}`);
+    const { data } = await axios.get<Order[]>(`/orders?${params.toString()}`, { signal });
     return data;
   },
 
@@ -42,8 +49,8 @@ export const ordersService = {
     return data;
   },
 
-  async getKitchenOrders(): Promise<Order[]> {
-    const { data } = await axios.get<Order[]>('/orders/kitchen');
+  async getKitchenOrders(signal?: AbortSignal): Promise<Order[]> {
+    const { data } = await axios.get<Order[]>('/orders/kitchen', { signal });
     return data;
   },
 
@@ -86,8 +93,8 @@ export const ordersService = {
     return data;
   },
 
-  async markAsPaid(id: string): Promise<Order> {
-    const { data } = await axios.patch<Order>(`/orders/${id}/mark-paid`);
+  async markAsPaid(id: string, paymentMethod: OrderPaymentMethod): Promise<Order> {
+    const { data } = await axios.patch<Order>(`/orders/${id}/mark-paid`, { paymentMethod });
     return data;
   },
 

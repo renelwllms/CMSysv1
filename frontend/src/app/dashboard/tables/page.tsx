@@ -101,7 +101,7 @@ export default function TablesManagementPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading tables...</p>
         </div>
       </div>
@@ -115,7 +115,7 @@ export default function TablesManagementPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Navigation */}
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center space-x-4">
@@ -133,7 +133,7 @@ export default function TablesManagementPage() {
               <span className="text-sm text-gray-600">{user.fullName}</span>
               <button
                 onClick={() => setShowAddModal(true)}
-                className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                className="inline-flex items-center px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors"
               >
                 <svg className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -145,7 +145,7 @@ export default function TablesManagementPage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="brew-content">
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <div className="bg-white p-6 rounded-lg shadow-sm">
@@ -225,13 +225,13 @@ export default function TablesManagementPage() {
                       setSelectedTable(table);
                       setShowQRModal(true);
                     }}
-                    className="w-full px-4 py-2 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors text-sm font-medium"
+                    className="w-full px-4 py-2 bg-brand-tint text-brand rounded-lg hover:bg-brand-soft transition-colors text-sm font-medium"
                   >
                     View QR Code
                   </button>
                   <button
                     onClick={() => handleDownloadQR(table)}
-                    className="w-full px-4 py-2 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition-colors text-sm font-medium"
+                    className="w-full px-4 py-2 bg-brand-tint text-brand-strong rounded-lg hover:bg-brand-soft transition-colors text-sm font-medium"
                   >
                     Download QR
                   </button>
@@ -272,7 +272,7 @@ export default function TablesManagementPage() {
                 value={newTableNumber}
                 onChange={(e) => setNewTableNumber(e.target.value)}
                 placeholder="e.g., 1, 2, 3..."
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand"
                 onKeyPress={(e) => e.key === 'Enter' && handleCreateTable()}
               />
             </div>
@@ -289,7 +289,7 @@ export default function TablesManagementPage() {
               <button
                 onClick={handleCreateTable}
                 disabled={!newTableNumber.trim()}
-                className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Create Table
               </button>
@@ -335,7 +335,7 @@ export default function TablesManagementPage() {
                 </p>
                 <button
                   onClick={() => handleDownloadQR(selectedTable)}
-                  className="mt-4 px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium"
+                  className="mt-4 px-6 py-3 bg-brand text-white rounded-lg hover:bg-brand-strong font-medium"
                 >
                   Download QR Code
                 </button>

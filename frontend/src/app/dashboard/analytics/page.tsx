@@ -2,22 +2,19 @@
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ordersService } from '@/services/orders.service';
-import { menuService } from '@/services/menu.service';
 import { formatCurrency as formatCurrencyUtil } from '@/lib/currency';
 import { tenantHeaders } from '@/lib/tenant';
 
-interface Analytics {
+interface AnalyticsTotals {
   todayRevenue: number;
   weekRevenue: number;
   monthRevenue: number;
   todayOrders: number;
   weekOrders: number;
   monthOrders: number;
-  popularItems: Array<{ name: string; count: number; revenue: number }>;
-  categoryBreakdown: Array<{ category: string; count: number; revenue: number }>;
-  hourlyDistribution: Array<{ hour: number; count: number }>;
   tableUsage: Array<{ tableNumber: string; count: number }>;
   busiestHours: Array<{ hour: number; count: number }>;
   avgCookingTime: number;
@@ -26,164 +23,127 @@ interface Analytics {
   totalOrders: number;
 }
 
+type Analytics = AnalyticsTotals & {
+  popularItems: Array<{ name: string; count: number; revenue: number }>;
+};
+
+const periods = {
+  today: { label: 'Today', revenue: 'todayRevenue', orders: 'todayOrders' },
+  week: { label: 'Last 7 days', revenue: 'weekRevenue', orders: 'weekOrders' },
+  month: { label: 'Month to date', revenue: 'monthRevenue', orders: 'monthOrders' },
+} as const;
+type Period = keyof typeof periods;
+
+async function fetchAnalytics(): Promise<Analytics> {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+  const [response, orders] = await Promise.all([
+    fetch(`${apiUrl}/orders/analytics`, { credentials: 'include' }),
+    ordersService.getAll(),
+  ]);
+  if (!response.ok) throw new Error('Failed to load analytics');
+  const totals: AnalyticsTotals = await response.json();
+  const items = new Map<string, Analytics['popularItems'][number]>();
+  for (const order of orders.filter(order => order.paymentStatus === 'PAID')) {
+    for (const item of order.orderItems) {
+      const key = item.menuItem?.id || item.menuItemId;
+      const entry = items.get(key) ?? { name: item.menuItem?.name || 'Unknown', count: 0, revenue: 0 };
+      entry.count += item.quantity;
+      entry.revenue += Number(item.subtotal);
+      items.set(key, entry);
+    }
+  }
+  const popularItems = [...items.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  return { ...totals, popularItems };
+}
+
+function csvCell(value: string | number) {
+  if (typeof value === 'number') return String(value);
+  const safe = /^[\t\r\n]|^\s*[=+\-@]/.test(value) ? "'" + value : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function downloadReport(analytics: Analytics, period: Period, currency: string) {
+  const scope = periods[period];
+  const revenue = analytics[scope.revenue];
+  const orderCount = analytics[scope.orders];
+  const allTime = 'All time';
+  const rows = [
+    ['Scope', 'Metric', 'Detail', 'Value', 'Unit'],
+    [scope.label, 'Paid revenue', '', revenue, currency],
+    [scope.label, 'Paid orders', '', orderCount, 'orders'],
+    [scope.label, 'Average paid order value', '', orderCount ? revenue / orderCount : 0, currency],
+    [allTime, 'Paid revenue', '', analytics.totalRevenue, currency],
+    [allTime, 'Paid orders', '', analytics.totalOrders, 'orders'],
+    [allTime, 'Average paid order value', '', analytics.avgOrderValue, currency],
+    [allTime, 'Average cooking time for paid orders', '', analytics.avgCookingTime, 'minutes'],
+    ...analytics.popularItems.flatMap(item => [
+      [allTime, 'Top item quantity', item.name, item.count, 'items'],
+      [allTime, 'Top item sales', item.name, item.revenue, currency],
+    ]),
+    ...analytics.tableUsage.map(table => [allTime, 'Table usage', table.tableNumber, table.count, 'orders']),
+    ...analytics.busiestHours.map(hour => [allTime, 'Busiest hour (business time)', `${String(hour.hour).padStart(2, '0')}:00`, hour.count, 'orders']),
+  ];
+  const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `brewpoint-report-${period}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function AnalyticsPage() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
-  const [currency, setCurrency] = useState<string>('IDR');
-  const [analytics, setAnalytics] = useState<Analytics>({
-    todayRevenue: 0,
-    weekRevenue: 0,
-    monthRevenue: 0,
-    todayOrders: 0,
-    weekOrders: 0,
-    monthOrders: 0,
-    popularItems: [],
-    categoryBreakdown: [],
-    hourlyDistribution: [],
-    tableUsage: [],
-    busiestHours: [],
-    avgCookingTime: 0,
-    totalRevenue: 0,
-    avgOrderValue: 0,
-    totalOrders: 0,
-  });
+  const [period, setPeriod] = useState<Period>('today');
+  const [currency, setCurrency] = useState('IDR');
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && !user) {
-      router.push('/login');
-    }
+    if (!isLoading && !user) router.push('/login');
   }, [user, isLoading, router]);
 
   useEffect(() => {
-    loadSettings();
-    loadAnalytics();
-  }, []);
-
-  const loadSettings = async () => {
-    try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-      const response = await fetch(`${apiUrl}/settings`, { headers: tenantHeaders() });
-      if (response.ok) {
-        const data = await response.json();
-        setCurrency(data.currency || 'IDR');
-      }
-    } catch (error) {
-      console.error('Failed to load settings:', error);
-    }
-  };
+    if (!user) return;
+    let active = true;
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+    void fetch(`${apiUrl}/settings`, { headers: tenantHeaders() })
+      .then(async response => {
+        if (response.ok && active) {
+          const settings = await response.json();
+          if (active) setCurrency(settings.currency || 'IDR');
+        }
+      })
+      .catch(error => console.error('Failed to load settings:', error));
+    void fetchAnalytics()
+      .then(data => { if (active) setAnalytics(data); })
+      .catch(() => { if (active) setLoadError(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user]);
 
   const loadAnalytics = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      // Get analytics data from backend
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-      const response = await fetch(`${apiUrl}/orders/analytics`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to load analytics');
-      }
-
-      const backendAnalytics = await response.json();
-
-      // Also get all orders for time-based filtering
-      const orders = await ordersService.getAll();
-
-      // Calculate analytics from orders
-      const now = new Date();
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-
-      const todayOrders = orders.filter(o => new Date(o.createdAt) >= todayStart && o.paymentStatus === 'PAID');
-      const weekOrders = orders.filter(o => new Date(o.createdAt) >= weekStart && o.paymentStatus === 'PAID');
-      const monthOrders = orders.filter(o => new Date(o.createdAt) >= monthStart && o.paymentStatus === 'PAID');
-
-      const todayRevenue = todayOrders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
-      const weekRevenue = weekOrders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
-      const monthRevenue = monthOrders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
-
-      // Popular items
-      const itemCounts = new Map<string, { name: string; count: number; revenue: number }>();
-      orders.filter(o => o.paymentStatus === 'PAID').forEach(order => {
-        order.orderItems.forEach(item => {
-          const key = item.menuItem?.id || '';
-          const existing = itemCounts.get(key);
-          if (existing) {
-            existing.count += item.quantity;
-            existing.revenue += Number(item.subtotal);
-          } else {
-            itemCounts.set(key, {
-              name: item.menuItem?.name || 'Unknown',
-              count: item.quantity,
-              revenue: Number(item.subtotal),
-            });
-          }
-        });
-      });
-
-      const popularItems = Array.from(itemCounts.values())
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 5);
-
-      setAnalytics({
-        todayRevenue,
-        weekRevenue,
-        monthRevenue,
-        todayOrders: todayOrders.length,
-        weekOrders: weekOrders.length,
-        monthOrders: monthOrders.length,
-        popularItems,
-        categoryBreakdown: [],
-        hourlyDistribution: [],
-        tableUsage: backendAnalytics.tableUsage || [],
-        busiestHours: backendAnalytics.busiestHours || [],
-        avgCookingTime: backendAnalytics.avgCookingTime || 0,
-        totalRevenue: backendAnalytics.totalRevenue || 0,
-        avgOrderValue: backendAnalytics.avgOrderValue || 0,
-        totalOrders: backendAnalytics.totalOrders || 0,
-      });
-    } catch (error) {
-      console.error('Failed to load analytics:', error);
+      setAnalytics(await fetchAnalytics());
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return formatCurrencyUtil(amount, currency);
-  };
+  const formatCurrency = (amount: number) => formatCurrencyUtil(amount, currency);
 
-  const getRevenue = () => {
-    switch (period) {
-      case 'today': return analytics.todayRevenue;
-      case 'week': return analytics.weekRevenue;
-      case 'month': return analytics.monthRevenue;
-    }
-  };
-
-  const getOrders = () => {
-    switch (period) {
-      case 'today': return analytics.todayOrders;
-      case 'week': return analytics.weekOrders;
-      case 'month': return analytics.monthOrders;
-    }
-  };
-
-  const getAverageOrderValue = () => {
-    const orders = getOrders();
-    return orders > 0 ? getRevenue() / orders : 0;
-  };
-
-  if (isLoading || loading) {
+  if (isLoading || (loading && !analytics && !loadError)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading analytics...</p>
+          <div aria-hidden="true" className="motion-safe:animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
+          <p role="status" className="mt-4 text-gray-600">Loading analytics...</p>
         </div>
       </div>
     );
@@ -193,10 +153,29 @@ export default function AnalyticsPage() {
     return null;
   }
 
+  if (!analytics) {
+    return (
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <h1 className="mb-4 text-xl font-bold text-gray-900">Analytics &amp; Reports</h1>
+        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">Could not load analytics.</p>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <button type="button" disabled={loading} onClick={() => void loadAnalytics()} className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opacity-60">
+            {loading ? 'Retrying…' : 'Retry'}
+          </button>
+          <Link href="/dashboard" className="text-sm font-medium text-brand-strong">Back to Dashboard</Link>
+        </div>
+      </main>
+    );
+  }
+
+  const selectedPeriod = periods[period];
+  const periodRevenue = analytics[selectedPeriod.revenue];
+  const periodOrders = analytics[selectedPeriod.orders];
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Navigation */}
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center space-x-4">
@@ -214,62 +193,49 @@ export default function AnalyticsPage() {
               <span className="text-sm text-gray-600">{user.fullName}</span>
               <button
                 onClick={loadAnalytics}
-                className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                disabled={loading}
+                className="inline-flex items-center px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors"
               >
                 <svg className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
-                Refresh
+                {loading ? 'Refreshing…' : loadError ? 'Retry' : 'Refresh'}
               </button>
             </div>
           </div>
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Period Selector */}
+      <main className="brew-content">
+        {loadError && (
+          <p role="alert" className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+            Could not refresh the report. Showing the last loaded figures.
+          </p>
+        )}
+
         <div className="mb-6">
-          <div className="inline-flex rounded-lg border border-gray-300 bg-white p-1">
-            <button
-              onClick={() => setPeriod('today')}
-              className={`px-6 py-2 rounded-md font-medium text-sm transition-colors ${
-                period === 'today'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-gray-700 hover:text-gray-900'
-              }`}
-            >
-              Today
-            </button>
-            <button
-              onClick={() => setPeriod('week')}
-              className={`px-6 py-2 rounded-md font-medium text-sm transition-colors ${
-                period === 'week'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-gray-700 hover:text-gray-900'
-              }`}
-            >
-              This Week
-            </button>
-            <button
-              onClick={() => setPeriod('month')}
-              className={`px-6 py-2 rounded-md font-medium text-sm transition-colors ${
-                period === 'month'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-gray-700 hover:text-gray-900'
-              }`}
-            >
-              This Month
-            </button>
+          <h2 className="mb-2 text-lg font-semibold text-gray-900">Paid sales by payment date</h2>
+          <div role="group" aria-label="Reporting period" className="inline-flex flex-wrap rounded-lg border border-gray-300 bg-white p-1">
+            {(Object.keys(periods) as Period[]).map(option => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={period === option}
+                onClick={() => setPeriod(option)}
+                className={`min-h-11 rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand sm:px-5 ${period === option ? 'bg-brand text-white' : 'text-gray-700 hover:bg-gray-50'}`}
+              >
+                {periods[option].label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Key Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <div className="bg-white rounded-lg shadow-sm p-6">
             <div className="flex items-center justify-between">
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-gray-600">Total Revenue</p>
-                <p className="text-2xl md:text-3xl font-bold text-gray-900 mt-2 break-words">{formatCurrency(getRevenue())}</p>
+                <p className="text-sm text-gray-600">Paid revenue</p>
+                <p className="text-2xl md:text-3xl font-bold text-gray-900 mt-2 break-words">{formatCurrency(periodRevenue)}</p>
                 <p className="text-xs text-gray-500 mt-1">All-time: {formatCurrency(analytics.totalRevenue)}</p>
               </div>
               <div className="bg-green-100 p-3 rounded-lg flex-shrink-0">
@@ -283,12 +249,12 @@ export default function AnalyticsPage() {
           <div className="bg-white rounded-lg shadow-sm p-6">
             <div className="flex items-center justify-between">
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-gray-600">Total Orders</p>
-                <p className="text-2xl md:text-3xl font-bold text-gray-900 mt-2 break-words">{getOrders()}</p>
+                <p className="text-sm text-gray-600">Paid orders</p>
+                <p className="text-2xl md:text-3xl font-bold text-gray-900 mt-2 break-words">{periodOrders}</p>
                 <p className="text-xs text-gray-500 mt-1">All-time: {analytics.totalOrders}</p>
               </div>
-              <div className="bg-blue-100 p-3 rounded-lg flex-shrink-0">
-                <svg className="h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="bg-brand-soft p-3 rounded-lg flex-shrink-0">
+                <svg className="h-8 w-8 text-brand-strong" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
               </div>
@@ -299,11 +265,11 @@ export default function AnalyticsPage() {
             <div className="flex items-center justify-between">
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-gray-600">Average Order Value</p>
-                <p className="text-2xl md:text-3xl font-bold text-gray-900 mt-2 break-words">{formatCurrency(getAverageOrderValue())}</p>
+                <p className="text-2xl md:text-3xl font-bold text-gray-900 mt-2 break-words">{formatCurrency(periodOrders ? periodRevenue / periodOrders : 0)}</p>
                 <p className="text-xs text-gray-500 mt-1">All-time: {formatCurrency(analytics.avgOrderValue)}</p>
               </div>
-              <div className="bg-purple-100 p-3 rounded-lg flex-shrink-0">
-                <svg className="h-8 w-8 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="bg-brand-soft p-3 rounded-lg flex-shrink-0">
+                <svg className="h-8 w-8 text-brand-strong" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
                 </svg>
               </div>
@@ -316,6 +282,7 @@ export default function AnalyticsPage() {
           {/* Popular Items */}
           <div className="bg-white rounded-lg shadow-sm p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Top Selling Items</h2>
+            <p className="mb-4 text-sm text-gray-600">All-time paid orders</p>
             {analytics.popularItems.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <p>No sales data available</p>
@@ -342,7 +309,7 @@ export default function AnalyticsPage() {
                       <div className="mt-2 ml-11">
                         <div className="bg-gray-200 rounded-full h-2">
                           <div
-                            className="bg-indigo-600 h-2 rounded-full"
+                            className="bg-brand h-2 rounded-full"
                             style={{
                               width: `${(item.count / analytics.popularItems[0].count) * 100}%`,
                             }}
@@ -362,6 +329,7 @@ export default function AnalyticsPage() {
           {/* Average Cooking Time & Performance */}
           <div className="bg-white rounded-lg shadow-sm p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Kitchen Performance</h2>
+            <p className="mb-4 text-sm text-gray-600">All-time paid orders</p>
             <div className="space-y-4">
               <div className="p-4 bg-green-50 rounded-lg">
                 <div className="flex items-center justify-between">
@@ -380,27 +348,27 @@ export default function AnalyticsPage() {
                 </div>
               </div>
 
-              <div className="flex items-start space-x-3 p-4 bg-purple-50 rounded-lg">
+              <div className="flex items-start space-x-3 p-4 bg-brand-tint rounded-lg">
                 <div className="flex-shrink-0">
-                  <svg className="h-6 w-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-6 w-6 text-brand-strong" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
                   </svg>
                 </div>
                 <div className="flex-1">
                   <p className="font-medium text-gray-900">Best Sellers</p>
-                  <p className="text-sm text-gray-600 mt-1">{analytics.popularItems[0]?.name || 'No data'} is your top performer</p>
+                  <p className="text-sm text-gray-600 mt-1">{analytics.popularItems[0] ? `${analytics.popularItems[0].name} is your top performer` : 'No paid item sales yet'}</p>
                 </div>
               </div>
 
-              <div className="flex items-start space-x-3 p-4 bg-blue-50 rounded-lg">
+              <div className="flex items-start space-x-3 p-4 bg-brand-tint rounded-lg">
                 <div className="flex-shrink-0">
-                  <svg className="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-6 w-6 text-brand-strong" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
                   </svg>
                 </div>
                 <div className="flex-1">
                   <p className="font-medium text-gray-900">Order Volume</p>
-                  <p className="text-sm text-gray-600 mt-1">Consistent order flow throughout the day</p>
+                  <p className="text-sm text-gray-600 mt-1">{analytics.totalOrders} paid {analytics.totalOrders === 1 ? 'order' : 'orders'} across all time</p>
                 </div>
               </div>
             </div>
@@ -412,6 +380,7 @@ export default function AnalyticsPage() {
           {/* Table Usage */}
           <div className="bg-white rounded-lg shadow-sm p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Table Usage</h2>
+            <p className="mb-4 text-sm text-gray-600">All-time paid orders</p>
             {analytics.tableUsage.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <p>No table usage data available</p>
@@ -422,9 +391,7 @@ export default function AnalyticsPage() {
                   <div key={index} className="flex items-center justify-between">
                     <div className="flex items-center space-x-3 flex-1">
                       <div className={`flex items-center justify-center w-8 h-8 rounded-full ${
-                        index === 0 ? 'bg-indigo-100 text-indigo-600' :
-                        index === 1 ? 'bg-purple-100 text-purple-600' :
-                        index === 2 ? 'bg-blue-100 text-blue-600' :
+                        index < 3 ? 'bg-brand-soft text-brand-strong' :
                         'bg-gray-50 text-gray-500'
                       } font-bold text-sm`}>
                         {index + 1}
@@ -433,7 +400,7 @@ export default function AnalyticsPage() {
                         <p className="font-medium text-gray-900">Table {table.tableNumber}</p>
                         <div className="mt-1 bg-gray-200 rounded-full h-2">
                           <div
-                            className="bg-indigo-600 h-2 rounded-full"
+                            className="bg-brand h-2 rounded-full"
                             style={{
                               width: `${(table.count / analytics.tableUsage[0].count) * 100}%`,
                             }}
@@ -454,6 +421,7 @@ export default function AnalyticsPage() {
           {/* Busiest Time of Day */}
           <div className="bg-white rounded-lg shadow-sm p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Busiest Time of Day</h2>
+            <p className="mb-4 text-sm text-gray-600">All-time paid orders</p>
             {analytics.busiestHours.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <p>No hourly data available</p>
@@ -500,30 +468,17 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        {/* Export Section */}
-        <div className="mt-8 bg-white rounded-lg shadow-sm p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Export Reports</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <button className="flex items-center justify-center space-x-2 px-4 py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span>Export as PDF</span>
-            </button>
-            <button className="flex items-center justify-center space-x-2 px-4 py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span>Export as Excel</span>
-            </button>
-            <button className="flex items-center justify-center space-x-2 px-4 py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
-              </svg>
-              <span>Export as CSV</span>
-            </button>
-          </div>
-        </div>
+        <section className="mt-8 rounded-lg bg-white p-6 shadow-sm" aria-labelledby="analytics-export-title">
+          <h2 id="analytics-export-title" className="text-lg font-semibold text-gray-900">Export report</h2>
+          <p className="mt-1 text-sm text-gray-600">Includes {selectedPeriod.label.toLowerCase()} and the all-time comparisons.</p>
+          <button
+            type="button"
+            onClick={() => downloadReport(analytics, period, currency)}
+            className="mt-4 min-h-11 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            Export CSV
+          </button>
+        </section>
       </main>
     </div>
   );

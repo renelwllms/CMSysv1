@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { menuService } from '@/services/menu.service';
 import { MenuItem } from '@/types';
 import { tenantHeaders } from '@/lib/tenant';
+import { ActionFeedback, type ActionMessage } from '@/components/ActionFeedback';
+import { ConfirmAction } from '@/components/ConfirmAction';
 
 interface Settings {
   id?: string;
@@ -85,7 +87,9 @@ export default function SettingsPage() {
     overlapRule: 'BLOCK',
     rosterVisibility: 'OWN',
   });
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<ActionMessage | null>(null);
+  const [brandingFeedback, setBrandingFeedback] = useState<ActionMessage | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [appIconPreview, setAppIconPreview] = useState<string | null>(null);
@@ -106,6 +110,7 @@ export default function SettingsPage() {
   const [testPhone, setTestPhone] = useState('');
   const [testMessage, setTestMessage] = useState('Test message from Della Cafe WhatsApp integration.');
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupFile, setBackupFile] = useState<File | null>(null);
   const [backupStatus, setBackupStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [backupWarning, setBackupWarning] = useState<string | null>(null);
   const [isBackingUp, setIsBackingUp] = useState(false);
@@ -282,6 +287,9 @@ export default function SettingsPage() {
   }, []);
 
   const handleSave = async () => {
+    if (isSavingSettings) return;
+    setIsSavingSettings(true);
+    setSaveFeedback(null);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -335,16 +343,17 @@ export default function SettingsPage() {
       });
 
       if (response.ok) {
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3000);
+        setSaveFeedback({ type: 'success', message: 'Settings saved.' });
       } else {
         const errorData = await response.json();
         console.error('Failed to save settings:', errorData);
-        alert(`Failed to save settings: ${errorData.message || 'Unknown error'}`);
+        setSaveFeedback({ type: 'error', message: typeof errorData.message === 'string' ? errorData.message : 'Could not save settings. Try again.' });
       }
     } catch (error) {
       console.error('Failed to save settings:', error);
-      alert('Failed to save settings');
+      setSaveFeedback({ type: 'error', message: 'Could not save settings. Try again.' });
+    } finally {
+      setIsSavingSettings(false);
     }
   };
 
@@ -355,6 +364,7 @@ export default function SettingsPage() {
     const formData = new FormData();
     formData.append('logo', file);
 
+    setBrandingFeedback(null);
     setIsUploading(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
@@ -375,15 +385,15 @@ export default function SettingsPage() {
         setSettings({ ...settings, logoUrl: data.logoUrl });
         const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000';
         setLogoPreview(`${baseUrl}${data.logoUrl}`);
-        alert('Logo uploaded successfully!');
+        setBrandingFeedback({ type: 'success', message: 'Logo uploaded.' });
       } else {
         const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
         console.error('Upload failed:', errorData);
-        alert(`Failed to upload logo: ${errorData.message || response.statusText}`);
+        setBrandingFeedback({ type: 'error', message: 'Could not upload the logo. Try again.' });
       }
     } catch (error) {
       console.error('Failed to upload logo:', error);
-      alert(`Failed to upload logo: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setBrandingFeedback({ type: 'error', message: 'Could not upload the logo. Try again.' });
     } finally {
       setIsUploading(false);
     }
@@ -396,6 +406,7 @@ export default function SettingsPage() {
     const formData = new FormData();
     formData.append('appIcon', file);
 
+    setBrandingFeedback(null);
     setIsUploading(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
@@ -416,15 +427,15 @@ export default function SettingsPage() {
         setSettings({ ...settings, appIconUrl: data.appIconUrl });
         const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000';
         setAppIconPreview(`${baseUrl}${data.appIconUrl}`);
-        alert('App icon uploaded successfully!');
+        setBrandingFeedback({ type: 'success', message: 'App icon uploaded.' });
       } else {
         const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
         console.error('Upload failed:', errorData);
-        alert(`Failed to upload app icon: ${errorData.message || response.statusText}`);
+        setBrandingFeedback({ type: 'error', message: 'Could not upload the app icon. Try again.' });
       }
     } catch (error) {
       console.error('Failed to upload app icon:', error);
-      alert(`Failed to upload app icon: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setBrandingFeedback({ type: 'error', message: 'Could not upload the app icon. Try again.' });
     } finally {
       setIsUploading(false);
     }
@@ -437,6 +448,7 @@ export default function SettingsPage() {
     const formData = new FormData();
     formData.append('ogImage', file);
 
+    setBrandingFeedback(null);
     setIsUploading(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
@@ -457,15 +469,15 @@ export default function SettingsPage() {
         setSettings({ ...settings, ogImageUrl: data.ogImageUrl });
         const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000';
         setOgImagePreview(`${baseUrl}${data.ogImageUrl}`);
-        alert('Open Graph image uploaded successfully!');
+        setBrandingFeedback({ type: 'success', message: 'Open Graph image uploaded.' });
       } else {
         const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
         console.error('Upload failed:', errorData);
-        alert(`Failed to upload Open Graph image: ${errorData.message || response.statusText}`);
+        setBrandingFeedback({ type: 'error', message: 'Could not upload the Open Graph image. Try again.' });
       }
     } catch (error) {
       console.error('Failed to upload Open Graph image:', error);
-      alert(`Failed to upload Open Graph image: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setBrandingFeedback({ type: 'error', message: 'Could not upload the Open Graph image. Try again.' });
     } finally {
       setIsUploading(false);
     }
@@ -639,20 +651,20 @@ export default function SettingsPage() {
     }
   };
 
-  const handleRestoreBackup = async (file: File) => {
+  const selectBackupFile = (file: File) => {
     setBackupStatus(null);
     setBackupWarning(null);
-    setBackupRestoreProgress(0);
-    if (!window.confirm('Restoring from backup will overwrite your current data. Continue?')) {
-      setBackupRestoreProgress(null);
-      return;
-    }
-
     if (file.size > MAX_BACKUP_BYTES) {
-      setBackupStatus({ type: 'error', message: `Backup file exceeds ${formatBytes(MAX_BACKUP_BYTES)} limit.` });
-      setBackupRestoreProgress(null);
+      setBackupStatus({ type: 'error', message: `Backup file exceeds the ${formatBytes(MAX_BACKUP_BYTES)} limit.` });
       return;
     }
+    setBackupFile(file);
+  };
+
+  const handleRestoreBackup = async (file: File) => {
+    if (isRestoring) return;
+    setBackupFile(null);
+    setBackupRestoreProgress(0);
 
     if (file.size >= LARGE_BACKUP_BYTES) {
       setBackupWarning(`Large backup (${formatBytes(file.size)}). Restore may take a few minutes.`);
@@ -715,7 +727,7 @@ export default function SettingsPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="motion-safe:animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading settings...</p>
         </div>
       </div>
@@ -729,13 +741,14 @@ export default function SettingsPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Navigation */}
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center space-x-4">
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2">
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => router.push('/dashboard')}
-                className="text-gray-600 hover:text-gray-900"
+                aria-label="Back to Dashboard"
+                className="grid size-11 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-brand"
               >
                 <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -744,40 +757,54 @@ export default function SettingsPage() {
               <h1 className="text-xl font-bold text-gray-900">Settings</h1>
             </div>
             <div className="flex items-center space-x-3">
-              <span className="text-sm text-gray-600">{user.fullName}</span>
-              {saveSuccess && (
-                <div className="flex items-center space-x-2 bg-green-100 text-green-800 px-4 py-2 rounded-lg">
-                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                  <span className="text-sm font-medium">Settings saved!</span>
-                </div>
-              )}
+              <span className="hidden text-sm text-gray-600 md:inline">{user.fullName}</span>
               <button
                 onClick={handleSave}
-                className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                disabled={isSavingSettings}
+                className="inline-flex min-h-11 items-center rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-4"
               >
                 <svg className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
                 </svg>
-                Save Changes
+                {isSavingSettings ? 'Saving…' : 'Save Changes'}
               </button>
             </div>
           </div>
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="brew-content">
+        {saveFeedback && <div className="mb-4"><ActionFeedback feedback={saveFeedback} /></div>}
         {/* Tabs */}
-        <div className="border-b border-gray-200 mb-8">
-          <nav className="-mb-px flex space-x-8">
+        <div className="mb-6 sm:hidden">
+          <label htmlFor="settings-section" className="mb-1.5 block text-sm font-medium text-gray-700">Settings section</label>
+          <select
+            id="settings-section"
+            value={activeTab}
+            onChange={event => setActiveTab(event.target.value as typeof activeTab)}
+            className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-gray-900 focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            {user.role === 'ADMIN' && (
+              <>
+                <option value="business">Business Info</option>
+                <option value="orders">Order Settings</option>
+                <option value="system">System</option>
+              </>
+            )}
+            <option value="staff">Staff &amp; Rostering</option>
+            {user.role === 'ADMIN' && <option value="users">User Management</option>}
+          </select>
+        </div>
+        <div className="mb-8 hidden border-b border-gray-200 sm:block">
+          <nav aria-label="Settings sections" className="-mb-px flex flex-wrap gap-x-6">
             {user.role === 'ADMIN' && (
               <>
                 <button
                   onClick={() => setActiveTab('business')}
+                  aria-pressed={activeTab === 'business'}
                   className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                     activeTab === 'business'
-                      ? 'border-indigo-500 text-indigo-600'
+                      ? 'border-brand text-brand'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                   }`}
                 >
@@ -790,9 +817,10 @@ export default function SettingsPage() {
                 </button>
                 <button
                   onClick={() => setActiveTab('orders')}
+                  aria-pressed={activeTab === 'orders'}
                   className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                     activeTab === 'orders'
-                      ? 'border-indigo-500 text-indigo-600'
+                      ? 'border-brand text-brand'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                   }`}
                 >
@@ -805,9 +833,10 @@ export default function SettingsPage() {
                 </button>
                 <button
                   onClick={() => setActiveTab('system')}
+                  aria-pressed={activeTab === 'system'}
                   className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                     activeTab === 'system'
-                      ? 'border-indigo-500 text-indigo-600'
+                      ? 'border-brand text-brand'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                   }`}
                 >
@@ -824,9 +853,10 @@ export default function SettingsPage() {
             {(user.role === 'ADMIN' || user.role === 'MANAGER') && (
               <button
                 onClick={() => setActiveTab('staff')}
+                  aria-pressed={activeTab === 'staff'}
                 className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                   activeTab === 'staff'
-                    ? 'border-indigo-500 text-indigo-600'
+                    ? 'border-brand text-brand'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
@@ -841,9 +871,10 @@ export default function SettingsPage() {
             {user.role === 'ADMIN' && (
               <button
                 onClick={() => setActiveTab('users')}
+                  aria-pressed={activeTab === 'users'}
                 className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                   activeTab === 'users'
-                    ? 'border-indigo-500 text-indigo-600'
+                    ? 'border-brand text-brand'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
@@ -864,6 +895,7 @@ export default function SettingsPage() {
             {/* Branding */}
             <div className="bg-white rounded-lg shadow-sm p-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-6">Branding</h2>
+              {brandingFeedback && <div className="mb-4"><ActionFeedback feedback={brandingFeedback} /></div>}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {/* Logo Upload */}
                 <div>
@@ -889,8 +921,8 @@ export default function SettingsPage() {
                         file:mr-4 file:py-2 file:px-4
                         file:rounded-lg file:border-0
                         file:text-sm file:font-semibold
-                        file:bg-indigo-50 file:text-indigo-700
-                        hover:file:bg-indigo-100
+                        file:bg-brand-tint file:text-brand-strong
+                        hover:file:bg-brand-soft
                         disabled:opacity-50 disabled:cursor-not-allowed"
                     />
                     <p className="mt-2 text-sm text-gray-500">
@@ -923,8 +955,8 @@ export default function SettingsPage() {
                         file:mr-4 file:py-2 file:px-4
                         file:rounded-lg file:border-0
                         file:text-sm file:font-semibold
-                        file:bg-indigo-50 file:text-indigo-700
-                        hover:file:bg-indigo-100
+                        file:bg-brand-tint file:text-brand-strong
+                        hover:file:bg-brand-soft
                         disabled:opacity-50 disabled:cursor-not-allowed"
                     />
                     <p className="mt-2 text-sm text-gray-500">
@@ -957,8 +989,8 @@ export default function SettingsPage() {
                         file:mr-4 file:py-2 file:px-4
                         file:rounded-lg file:border-0
                         file:text-sm file:font-semibold
-                        file:bg-indigo-50 file:text-indigo-700
-                        hover:file:bg-indigo-100
+                        file:bg-brand-tint file:text-brand-strong
+                        hover:file:bg-brand-soft
                         disabled:opacity-50 disabled:cursor-not-allowed"
                     />
                     <p className="mt-2 text-sm text-gray-500">
@@ -980,7 +1012,7 @@ export default function SettingsPage() {
                     type="text"
                     value={settings.businessName}
                     onChange={(e) => setSettings({ ...settings, businessName: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
                 <div>
@@ -991,7 +1023,7 @@ export default function SettingsPage() {
                     type="tel"
                     value={settings.businessPhone}
                     onChange={(e) => setSettings({ ...settings, businessPhone: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
                 <div>
@@ -1002,7 +1034,7 @@ export default function SettingsPage() {
                     type="email"
                     value={settings.businessEmail}
                     onChange={(e) => setSettings({ ...settings, businessEmail: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
                 <div className="md:col-span-2">
@@ -1013,7 +1045,7 @@ export default function SettingsPage() {
                     value={settings.businessAddress}
                     onChange={(e) => setSettings({ ...settings, businessAddress: e.target.value })}
                     rows={3}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
               </div>
@@ -1029,7 +1061,7 @@ export default function SettingsPage() {
                   <select
                     value={settings.currency}
                     onChange={(e) => setSettings({ ...settings, currency: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   >
                     <option value="IDR">Indonesian Rupiah (Rp)</option>
                     <option value="USD">US Dollar ($)</option>
@@ -1063,7 +1095,7 @@ export default function SettingsPage() {
                     step="0.1"
                     value={settings.taxRate}
                     onChange={(e) => setSettings({ ...settings, taxRate: parseFloat(e.target.value) })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                   <p className="mt-2 text-sm text-gray-500">Applied to all orders</p>
                 </div>
@@ -1078,7 +1110,7 @@ export default function SettingsPage() {
                     step="0.1"
                     value={settings.serviceChargeRate}
                     onChange={(e) => setSettings({ ...settings, serviceChargeRate: parseFloat(e.target.value) })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                   <p className="mt-2 text-sm text-gray-500">Applied to dine-in orders</p>
                 </div>
@@ -1098,7 +1130,7 @@ export default function SettingsPage() {
                   />
                   <div
                     className={`w-11 h-6 flex items-center bg-gray-300 rounded-full p-1 duration-300 ease-in-out ${
-                      whatsappSettings.enabled ? 'bg-green-500' : ''
+                      whatsappSettings.enabled ? 'bg-brand' : ''
                     }`}
                   >
                     <div
@@ -1132,7 +1164,7 @@ export default function SettingsPage() {
                     value={whatsappSettings.phoneNumberId}
                     onChange={(e) => handleWhatsappChange('phoneNumberId', e.target.value)}
                     disabled={!whatsappSettings.enabled}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     placeholder="Enter WhatsApp Phone Number ID"
                   />
                 </div>
@@ -1145,7 +1177,7 @@ export default function SettingsPage() {
                     value={whatsappSettings.businessAccountId}
                     onChange={(e) => handleWhatsappChange('businessAccountId', e.target.value)}
                     disabled={!whatsappSettings.enabled}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     placeholder="Enter Business Account ID"
                   />
                 </div>
@@ -1158,7 +1190,7 @@ export default function SettingsPage() {
                     value={whatsappSettings.accessToken}
                     onChange={(e) => handleWhatsappChange('accessToken', e.target.value)}
                     disabled={!whatsappSettings.enabled}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     placeholder="Enter WhatsApp access token"
                   />
                   {whatsappSettings.accessTokenMasked && (
@@ -1176,7 +1208,7 @@ export default function SettingsPage() {
                     value={whatsappSettings.webhookVerifyToken}
                     onChange={(e) => handleWhatsappChange('webhookVerifyToken', e.target.value)}
                     disabled={!whatsappSettings.enabled}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     placeholder="Used for WhatsApp webhook verification"
                   />
                 </div>
@@ -1189,7 +1221,7 @@ export default function SettingsPage() {
                     value={whatsappSettings.defaultCountryCode}
                     onChange={(e) => handleWhatsappChange('defaultCountryCode', e.target.value)}
                     disabled={!whatsappSettings.enabled}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     placeholder="+62"
                   />
                   <p className="mt-2 text-xs text-gray-500">
@@ -1202,7 +1234,7 @@ export default function SettingsPage() {
                 <button
                   onClick={handleWhatsappSave}
                   disabled={isSavingWhatsapp}
-                  className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSavingWhatsapp ? 'Saving...' : 'Save WhatsApp Settings'}
                 </button>
@@ -1227,7 +1259,7 @@ export default function SettingsPage() {
                       value={testPhone}
                       onChange={(e) => setTestPhone(e.target.value)}
                       disabled={!whatsappSettings.enabled}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                       placeholder="+628123456789"
                     />
                   </div>
@@ -1240,7 +1272,7 @@ export default function SettingsPage() {
                       onChange={(e) => setTestMessage(e.target.value)}
                       rows={3}
                       disabled={!whatsappSettings.enabled}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -1248,7 +1280,7 @@ export default function SettingsPage() {
                   <button
                     onClick={handleSendTestMessage}
                     disabled={!whatsappSettings.enabled || isSendingTest}
-                    className="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isSendingTest ? 'Sending...' : 'Send Test Message'}
                   </button>
@@ -1271,7 +1303,7 @@ export default function SettingsPage() {
                   <select
                     value={settings.orderApprovalMode}
                     onChange={(e) => setSettings({ ...settings, orderApprovalMode: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                   >
                     <option value="DIRECT">Direct to Kitchen - Orders appear immediately on kitchen display</option>
                     <option value="REQUIRES_APPROVAL">Requires Staff Approval - Orders must be verified by staff before appearing on kitchen display</option>
@@ -1291,7 +1323,7 @@ export default function SettingsPage() {
                       min="5"
                       value={settings.autoClearUnapprovedMinutes}
                       onChange={(e) => setSettings({ ...settings, autoClearUnapprovedMinutes: parseInt(e.target.value) })}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     />
                     <p className="mt-2 text-sm text-gray-500">
                       Orders waiting for approval will be automatically cancelled after this many minutes. Default: 30 minutes
@@ -1310,7 +1342,7 @@ export default function SettingsPage() {
                 {menuItems.map((item) => {
                   const checked = settings.upsellItemIds.includes(item.id);
                   return (
-                    <label key={item.id} className="flex items-start space-x-3 p-3 border rounded-lg hover:border-indigo-400 cursor-pointer">
+                    <label key={item.id} className="flex items-start space-x-3 p-3 border rounded-lg hover:border-brand cursor-pointer">
                       <input
                         type="checkbox"
                         checked={checked}
@@ -1320,7 +1352,7 @@ export default function SettingsPage() {
                             : [...settings.upsellItemIds, item.id];
                           setSettings({ ...settings, upsellItemIds: next });
                         }}
-                        className="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                        className="mt-1 h-4 w-4 text-brand focus:ring-brand border-gray-300 rounded"
                       />
                       <div>
                         <div className="font-medium text-gray-900">{item.name}</div>
@@ -1343,7 +1375,7 @@ export default function SettingsPage() {
                     type="checkbox"
                     checked={settings.autoClearing.enabled}
                     onChange={(e) => handleInputChange('autoClearing', 'enabled', e.target.checked)}
-                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    className="h-4 w-4 text-brand focus:ring-brand border-gray-300 rounded"
                   />
                   <label className="ml-2 block text-sm text-gray-900">
                     Enable automatic clearing of unpaid orders
@@ -1361,7 +1393,7 @@ export default function SettingsPage() {
                       value={settings.autoClearing.normalOrderHours}
                       onChange={(e) => handleInputChange('autoClearing', 'normalOrderHours', parseFloat(e.target.value))}
                       disabled={!settings.autoClearing.enabled}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     />
                     <p className="mt-2 text-sm text-gray-500">Default: 1 hour</p>
                   </div>
@@ -1375,7 +1407,7 @@ export default function SettingsPage() {
                       value={settings.autoClearing.cakeOrderDays}
                       onChange={(e) => handleInputChange('autoClearing', 'cakeOrderDays', parseInt(e.target.value))}
                       disabled={!settings.autoClearing.enabled}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                     />
                     <p className="mt-2 text-sm text-gray-500">Default: 2 working days</p>
                   </div>
@@ -1395,7 +1427,7 @@ export default function SettingsPage() {
                   max="100"
                   value={settings.downPayment.cakePercentage}
                   onChange={(e) => handleInputChange('downPayment', 'cakePercentage', parseInt(e.target.value))}
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                 />
                 <p className="mt-2 text-sm text-gray-500">
                   Customers must pay this percentage when ordering cakes. Default: 50%
@@ -1411,7 +1443,7 @@ export default function SettingsPage() {
                     type="checkbox"
                     checked={settings.enableCabinetFoods}
                     onChange={(e) => setSettings({ ...settings, enableCabinetFoods: e.target.checked })}
-                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    className="h-4 w-4 text-brand focus:ring-brand border-gray-300 rounded"
                   />
                   <label className="ml-2 block text-sm text-gray-900">
                     Enable Cabinet Foods Section
@@ -1468,17 +1500,7 @@ export default function SettingsPage() {
                 Download a full backup (business info, menu data, images, orders, and users) and restore it on a new PC.
               </p>
 
-              {backupStatus && (
-                <div
-                  className={`mt-4 rounded-lg px-4 py-3 text-sm ${
-                    backupStatus.type === 'success'
-                      ? 'bg-green-50 text-green-700'
-                      : 'bg-red-50 text-red-700'
-                  }`}
-                >
-                  {backupStatus.message}
-                </div>
-              )}
+              {backupStatus && <div className="mt-4"><ActionFeedback feedback={backupStatus} /></div>}
 
               {backupWarning && (
                 <div className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">
@@ -1494,7 +1516,7 @@ export default function SettingsPage() {
                   </div>
                   <div className="h-2 w-full rounded-full bg-gray-200">
                     <div
-                      className="h-2 rounded-full bg-indigo-500 transition-all"
+                      className="h-2 rounded-full bg-brand transition-all"
                       style={{ width: `${backupDownloadProgress}%` }}
                     />
                   </div>
@@ -1520,14 +1542,14 @@ export default function SettingsPage() {
                 <button
                   onClick={handleDownloadBackup}
                   disabled={isBackingUp}
-                  className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isBackingUp ? 'Preparing Backup...' : 'Download Backup'}
                 </button>
                 <button
-                  onClick={() => restoreInputRef.current?.click()}
+                  onClick={event => { event.currentTarget.focus(); restoreInputRef.current?.click(); }}
                   disabled={isRestoring}
-                  className="inline-flex items-center px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center px-4 py-2 bg-status-warning text-status-warning-ink rounded-lg hover:brightness-95 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isRestoring ? 'Restoring...' : 'Restore Backup'}
                 </button>
@@ -1539,7 +1561,7 @@ export default function SettingsPage() {
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      handleRestoreBackup(file);
+                      selectBackupFile(file);
                       e.target.value = '';
                     }
                   }}
@@ -1562,7 +1584,7 @@ export default function SettingsPage() {
                   type="checkbox"
                   checked={settings.staffModuleEnabled}
                   onChange={(e) => setSettings({ ...settings, staffModuleEnabled: e.target.checked })}
-                  className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                  className="h-4 w-4 text-brand focus:ring-brand border-gray-300 rounded"
                 />
                 <label className="ml-2 block text-sm text-gray-900">Enable staff management & rostering</label>
               </div>
@@ -1580,7 +1602,7 @@ export default function SettingsPage() {
                       type="checkbox"
                       checked={settings.payTypeOptionsEnabled.includes(option.value)}
                       onChange={() => togglePayType(option.value)}
-                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                      className="h-4 w-4 text-brand focus:ring-brand border-gray-300 rounded"
                     />
                     <span>{option.label}</span>
                   </label>
@@ -1593,7 +1615,7 @@ export default function SettingsPage() {
                 <select
                   value={settings.defaultPayType}
                   onChange={(e) => setSettings({ ...settings, defaultPayType: e.target.value })}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-brand focus:border-brand"
                 >
                   {payTypeOptions
                     .filter((option) => settings.payTypeOptionsEnabled.includes(option.value))
@@ -1614,7 +1636,7 @@ export default function SettingsPage() {
                   <select
                     value={settings.weekStartDay}
                     onChange={(e) => setSettings({ ...settings, weekStartDay: e.target.value })}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-brand focus:border-brand"
                   >
                     <option value="MON">Monday</option>
                     <option value="SUN">Sunday</option>
@@ -1627,7 +1649,7 @@ export default function SettingsPage() {
                   <select
                     value={settings.shiftTimeGranularity}
                     onChange={(e) => setSettings({ ...settings, shiftTimeGranularity: parseInt(e.target.value, 10) })}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-brand focus:border-brand"
                   >
                     <option value={15}>15 minutes</option>
                     <option value={30}>30 minutes</option>
@@ -1639,7 +1661,7 @@ export default function SettingsPage() {
                   <select
                     value={settings.overlapRule}
                     onChange={(e) => setSettings({ ...settings, overlapRule: e.target.value })}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-brand focus:border-brand"
                   >
                     <option value="ALLOW">Allow overlap</option>
                     <option value="WARN">Warn only</option>
@@ -1651,7 +1673,7 @@ export default function SettingsPage() {
                   <select
                     value={settings.rosterVisibility}
                     onChange={(e) => setSettings({ ...settings, rosterVisibility: e.target.value })}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-brand focus:border-brand"
                   >
                     <option value="OWN">Only their own shifts</option>
                     <option value="ALL">All shifts</option>
@@ -1668,7 +1690,7 @@ export default function SettingsPage() {
             <div className="bg-white rounded-lg shadow-sm p-6">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-lg font-semibold text-gray-900">User Management</h2>
-                <button className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
+                <button className="px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors">
                   Add New User
                 </button>
               </div>
@@ -1683,6 +1705,16 @@ export default function SettingsPage() {
           </div>
         )}
       </main>
+      {backupFile && (
+        <ConfirmAction
+          title="Restore backup"
+          description={`Restoring “${backupFile.name}” will overwrite the current data for this business. Continue only if this is the backup you want to restore.`}
+          confirmLabel="Restore backup"
+          pendingLabel="Restoring…"
+          onConfirm={() => void handleRestoreBackup(backupFile)}
+          onCancel={() => setBackupFile(null)}
+        />
+      )}
     </div>
   );
 }

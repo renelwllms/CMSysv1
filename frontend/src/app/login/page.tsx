@@ -1,13 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { isAxiosError } from 'axios';
 import { useAuth } from '@/contexts/AuthContext';
+
+// Keep the server-rendered fields disabled until the React submit handler is ready.
+const subscribeToHydration = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
 
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
+  const isReady = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -15,6 +22,8 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isReady || isLoading) return;
+
     setError('');
     setIsLoading(true);
 
@@ -27,48 +36,33 @@ export default function LoginPage() {
       } else {
         router.push('/dashboard');
       }
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
+    } catch (err) {
+      const message = isAxiosError<{ message?: string }>(err) ? err.response?.data?.message : null;
+      setError(typeof message === 'string' && message ? message : 'Could not sign in. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="home-apple flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 text-[color:var(--ink)] sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-8">
-        <div>
-          <div className="flex justify-between items-center">
-            <h2 className="mt-6 text-3xl font-bold tracking-tight text-gray-900">
-              BrewPoint
-            </h2>
-            <Link
-              href="/"
-              className="text-sm font-semibold text-indigo-600 hover:text-indigo-500"
-            >
-              ← Back to home
-            </Link>
+    <main className="brew-signin grid lg:grid-cols-[minmax(0,1fr)_minmax(23rem,45%)]">
+      <section className="mx-auto flex w-full max-w-lg flex-col justify-center px-4 py-10 sm:px-8 lg:py-14">
+        <div className="brew-panel p-5 sm:p-8">
+          <div className="mb-7 flex flex-wrap items-center justify-between gap-2">
+            <Link href="/" className="brew-wordmark"><span className="brew-mark" aria-hidden="true">B</span>BrewPoint</Link>
+            <Link href="/" className="brew-rail-link">Back to home</Link>
           </div>
-          <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-gray-900">
-            Sign in to your account
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
-            Welcome back
-          </p>
-        </div>
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          {error && (
-            <div className="rounded-md bg-red-50 p-4">
-              <div className="flex">
-                <div className="ml-3">
-                  <h3 className="text-sm font-medium text-red-800">{error}</h3>
-                </div>
-              </div>
-            </div>
-          )}
-          <div className="-space-y-px rounded-md shadow-sm">
+          <h1 className="brew-display text-[clamp(2rem,4vw,3.2rem)]">Staff sign-in</h1>
+        <form className="mt-8 space-y-6" method="post" onSubmit={handleSubmit}>
+          <div role="alert" className="rounded-md bg-red-50 p-4 text-sm font-medium text-red-800 empty:absolute empty:p-0">
+            {error}
+          </div>
+          <noscript>
+            <p className="text-sm text-gray-700">Enable JavaScript to sign in to BrewPoint.</p>
+          </noscript>
+          <fieldset disabled={!isReady} className="space-y-4">
             <div>
-              <label htmlFor="email" className="sr-only">
+              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">
                 Email address
               </label>
               <input
@@ -79,12 +73,11 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="relative block w-full rounded-t-md border-0 py-3 px-4 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:z-10 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
-                placeholder="Email address"
+                className="block w-full rounded-md border-0 bg-white py-3 px-4 text-gray-900 ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-brand disabled:bg-gray-100 sm:text-sm sm:leading-6"
               />
             </div>
             <div>
-              <label htmlFor="password" className="sr-only">
+              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-700">
                 Password
               </label>
               <input
@@ -95,33 +88,34 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="relative block w-full rounded-b-md border-0 py-3 px-4 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:z-10 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
-                placeholder="Password"
+                className="block w-full rounded-md border-0 bg-white py-3 px-4 text-gray-900 ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-brand disabled:bg-gray-100 sm:text-sm sm:leading-6"
               />
             </div>
-          </div>
+          </fieldset>
 
-          <div className="text-sm text-gray-600">
-            <p className="mb-2">Read-only demo users:</p>
+          <details className="text-sm text-gray-700">
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold">Read-only demo accounts</summary>
             <ul className="list-disc list-inside space-y-1">
               <li>Demo Admin: demo-admin@cafe.com / DemoAdmin123!</li>
               <li>Demo Manager: demo-manager@cafe.com / DemoManager123!</li>
               <li>Demo Staff: demo-staff@cafe.com / DemoStaff123!</li>
               <li>Demo Kitchen: demo-kitchen@cafe.com / DemoKitchen123!</li>
             </ul>
-          </div>
+          </details>
 
           <div>
             <button
               type="submit"
-              disabled={isLoading}
-              className="group relative flex w-full justify-center rounded-md bg-indigo-600 px-3 py-3 text-sm font-semibold text-white hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={!isReady || isLoading}
+              className="brew-button w-full"
             >
               {isLoading ? 'Signing in...' : 'Sign in'}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+        </div>
+      </section>
+      <div aria-hidden="true" className="brew-signin-image hidden lg:block" />
+    </main>
   );
 }

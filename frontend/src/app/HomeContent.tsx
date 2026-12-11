@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Manrope } from 'next/font/google';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
@@ -19,11 +19,14 @@ export default function HomeContent() {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const { language, setLanguage } = useLanguage();
+  const [preview, setPreview] = useState<'pos' | 'dashboard'>('pos');
 
   const copy = {
     en: {
       hero: {
-        title: 'BrewPoint is a café management system with POS and QR ordering.',
+        title: 'Run your café from counter to kitchen.',
+        eyebrow: 'Café POS and QR ordering',
+        screens: { pos: 'Point of sale', dashboard: 'Café dashboard' },
         subtitle: 'Run faster service, reduce order mistakes, and manage your café in real time from one simple platform.',
         primaryCta: 'Book a Demo',
         secondaryCta: 'See How QR Ordering Works',
@@ -43,7 +46,9 @@ export default function HomeContent() {
     },
     id: {
       hero: {
-        title: 'BrewPoint adalah sistem manajemen kafe dengan POS dan pemesanan QR.',
+        title: 'Kelola kafe dari kasir hingga dapur.',
+        eyebrow: 'POS kafe dan pemesanan QR',
+        screens: { pos: 'Kasir', dashboard: 'Dasbor kafe' },
         subtitle: 'Jalankan layanan lebih cepat, kurangi kesalahan pesanan, dan kelola kafe secara real-time dari satu platform sederhana.',
         primaryCta: 'Jadwalkan Demo',
         secondaryCta: 'Lihat Cara Kerja QR Order',
@@ -208,73 +213,54 @@ export default function HomeContent() {
   }, [setLanguage]);
 
   return (
-    <div className={`home-apple min-h-screen bg-white text-[color:var(--ink)] ${manrope.className}`}>
+    <div className={`brew-public min-h-screen ${manrope.className}`}>
       <MarketingNav variant="apple" />
 
-      <section className="relative overflow-hidden bg-[color:var(--surface)]">
-        <div className="absolute inset-0">
-          <div className="absolute -top-32 right-0 h-72 w-72 rounded-full bg-[radial-gradient(circle_at_center,rgba(15,118,110,0.25),transparent_70%)] blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-80 w-80 rounded-full bg-[radial-gradient(circle_at_center,rgba(15,118,110,0.15),transparent_70%)] blur-3xl" />
-        </div>
-        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
-          <div className="grid gap-12 lg:grid-cols-[1.05fr_0.95fr] items-center">
-            <div className="space-y-6">
-              <p className="reveal text-xs uppercase tracking-[0.35em] text-[color:var(--muted)]">BrewPoint</p>
-              <h1 className="reveal reveal-delay-1 text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-[color:var(--ink)]">
-                {t.hero.title}
-              </h1>
-              <p className="reveal reveal-delay-2 text-lg text-[color:var(--muted)] max-w-xl">
-                {t.hero.subtitle}
-              </p>
-              <div className="reveal reveal-delay-3 flex flex-col sm:flex-row gap-3">
-                <Link
-                  href="/contact?type=demo"
-                  className="inline-flex items-center justify-center rounded-full bg-[color:var(--accent)] px-7 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(15,118,110,0.35)] transition hover:bg-[color:var(--accent-strong)]"
-                >
-                  {t.hero.primaryCta}
-                </Link>
-                <Link
-                  href="#how-it-works"
-                  className="inline-flex items-center justify-center rounded-full border border-[color:var(--line)] bg-white/80 px-7 py-3 text-sm font-semibold text-[color:var(--ink)] shadow-sm transition hover:bg-white"
-                >
-                  {t.hero.secondaryCta}
-                </Link>
+      <section className="brew-public-hero">
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+          <div className="grid min-w-0 items-center gap-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:gap-12">
+            <div className="space-y-5">
+              <p className="text-sm font-bold text-[var(--accent-strong)]">{t.hero.eyebrow}</p>
+              <h1 className="brew-display">{t.hero.title}</h1>
+              <p className="max-w-md text-lg text-[var(--muted)]">{t.hero.subtitle}</p>
+              <div className="flex flex-wrap gap-2">
+                <Link href="/contact?type=demo" className="brew-button">{t.hero.primaryCta}</Link>
+                <Link href="#how-it-works" className="brew-button brew-button--quiet">{t.hero.secondaryCta}</Link>
               </div>
-              <p className="reveal reveal-delay-3 text-xs uppercase tracking-[0.3em] text-[color:var(--muted)]">
-                {t.hero.trustLine}
-              </p>
             </div>
-            <div className="relative">
-              <div className="reveal reveal-delay-2 relative aspect-[4/5] overflow-hidden rounded-[32px] border border-white/70 shadow-[0_35px_80px_rgba(15,23,42,0.18)]">
+
+            <div className="min-w-0">
+              <div role="group" aria-label={language === 'id' ? 'Pratinjau produk' : 'Product preview'} className="mb-2 flex flex-wrap gap-2">
+                {(['pos', 'dashboard'] as const).map(screen => (
+                  <button
+                    key={screen}
+                    type="button"
+                    aria-pressed={preview === screen}
+                    className={`brew-button ${preview === screen ? '' : 'brew-button--quiet'}`}
+                    onClick={() => setPreview(screen)}
+                  >
+                    {t.hero.screens[screen]}
+                  </button>
+                ))}
+              </div>
+              <figure className="brew-public-media">
                 <Image
-                  src="/home/cafe-interior.jpg"
-                  alt="Bright modern cafe interior"
-                  fill
+                  src={preview === 'pos' ? '/home/pos-workspace.webp' : '/home/dashboard-workspace.webp'}
+                  alt={t.hero.screens[preview]}
+                  width={1440}
+                  height={900}
+                  sizes="(min-width: 1024px) 52vw, 95vw"
                   priority
-                  sizes="(max-width: 1024px) 100vw, 45vw"
-                  className="object-cover"
+                  className="aspect-[16/10] object-cover object-top"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
-              </div>
-              <div className="reveal reveal-delay-3 float-soft absolute bottom-0 left-0 w-[78%] rounded-[24px] border border-white/70 bg-white/95 p-4 shadow-[0_20px_50px_rgba(15,23,42,0.2)] backdrop-blur sm:-bottom-10 sm:-left-6 sm:w-[72%] lg:-left-8">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-[color:var(--muted)]">POS Console</p>
-                <div className="relative mt-3 aspect-[4/3] overflow-hidden rounded-2xl border border-[color:var(--line)]">
-                  <Image
-                    src="/home/pos-screen.jpg"
-                    alt="BrewPoint POS console"
-                    fill
-                    sizes="(max-width: 1024px) 80vw, 360px"
-                    className="object-cover"
-                  />
-                </div>
-              </div>
+              </figure>
             </div>
           </div>
-          <div className="mt-16 grid gap-4 sm:grid-cols-3">
+          <div className="mt-9 grid gap-3 sm:grid-cols-3">
             {heroHighlights.map((item) => (
               <div
                 key={item.title}
-                className="reveal reveal-delay-2 rounded-2xl border border-[color:var(--line)] bg-white p-5 shadow-sm"
+                className="brew-panel p-4"
               >
                 <p className="text-sm font-semibold text-[color:var(--ink)]">{item.title}</p>
                 <p className="mt-2 text-sm text-[color:var(--muted)]">{item.body}</p>
@@ -352,10 +338,10 @@ export default function HomeContent() {
               </div>
             </div>
             <div className="relative">
-              <div className="absolute -top-10 -right-6 h-28 w-28 rounded-full bg-[radial-gradient(circle_at_center,rgba(15,118,110,0.2),transparent_70%)] blur-2xl" />
+              <div className="absolute -top-10 right-0 h-28 w-28 rounded-full bg-[radial-gradient(circle_at_center,rgba(15,118,110,0.2),transparent_70%)] blur-2xl sm:-right-6" />
               <div className="relative overflow-hidden rounded-[32px] border border-[color:var(--line)] bg-white shadow-[0_30px_70px_rgba(15,23,42,0.16)]">
                 <Image
-                  src="/home/dashboard.jpg"
+                  src="/home/dashboard-workspace.webp"
                   alt="BrewPoint dashboard overview"
                   width={1200}
                   height={760}

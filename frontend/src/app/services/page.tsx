@@ -305,10 +305,10 @@ export default function ServicesPage() {
     <div className="home-apple min-h-screen bg-white text-[color:var(--ink)]">
       <MarketingNav />
 
-      <section className="bg-gradient-to-br from-indigo-50 via-white to-white py-20">
+      <section className="bg-gradient-to-br from-brand-tint via-white to-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center">
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.hero.label}</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.hero.label}</p>
             <h1 className="mt-2 text-4xl font-extrabold text-gray-900 sm:text-5xl md:text-6xl">
               {t.hero.title}
             </h1>
@@ -318,7 +318,7 @@ export default function ServicesPage() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <Link
                 href="/contact?type=project"
-                className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+                className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
               >
                 {t.hero.primaryCta}
               </Link>
@@ -330,7 +330,7 @@ export default function ServicesPage() {
               </Link>
             </div>
             <div className="mt-8 flex flex-col items-center space-y-3">
-              <div className="inline-flex items-center justify-center rounded-full border border-indigo-200 px-5 py-2 text-xs font-semibold uppercase tracking-widest text-indigo-600">
+              <div className="inline-flex items-center justify-center rounded-full border border-brand-soft px-5 py-2 text-xs font-semibold uppercase tracking-widest text-brand">
                 {t.hero.badge}
               </div>
               <p className="text-sm text-gray-500">
@@ -368,7 +368,7 @@ export default function ServicesPage() {
           <div className="mb-24">
             <div className="lg:grid lg:grid-cols-2 lg:gap-16 items-center">
               <div>
-                <div className="inline-block px-3 py-1 text-sm font-semibold text-indigo-600 bg-indigo-100 rounded-full mb-4">
+                <div className="inline-block px-3 py-1 text-sm font-semibold text-brand bg-brand-soft rounded-full mb-4">
                   {t.brewpoint.tag}
                 </div>
                 <h2 className="text-3xl font-extrabold text-gray-900 mb-6">
@@ -389,7 +389,7 @@ export default function ServicesPage() {
                 </ul>
                 <Link
                   href="/features"
-                  className="inline-flex items-center text-indigo-600 hover:text-indigo-700 font-semibold"
+                  className="inline-flex items-center text-brand hover:text-brand-strong font-semibold"
                 >
                   {t.brewpoint.linkLabel}
                   <svg className="ml-2 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -419,7 +419,7 @@ export default function ServicesPage() {
                     <div className="rounded-xl border border-gray-100 p-4">
                       <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t.brewpoint.card.stats.revenueLabel}</p>
                       <p className="mt-2 text-3xl font-bold text-gray-900">IDR 14.2M</p>
-                      <p className="text-xs text-indigo-500">{t.brewpoint.card.stats.kitchenAvg}</p>
+                      <p className="text-xs text-brand">{t.brewpoint.card.stats.kitchenAvg}</p>
                     </div>
                     <div className="col-span-2 rounded-xl border border-gray-100 p-4">
                       <p className="text-xs uppercase tracking-wide text-gray-500">{t.brewpoint.card.queueLabel}</p>
@@ -492,11 +492,11 @@ export default function ServicesPage() {
                 <p className="text-lg text-gray-600 mb-6">
                   {t.custom.body2}
                 </p>
-                <div className="bg-indigo-50 rounded-lg p-6">
+                <div className="bg-brand-tint rounded-lg p-6">
                   <h4 className="font-semibold text-gray-900 mb-3">{t.custom.techTitle}</h4>
                   <div className="flex flex-wrap gap-2">
                     {t.custom.techStack.map((tech) => (
-                      <span key={tech} className="px-3 py-1 bg-white rounded-full text-sm font-medium text-indigo-600 border border-indigo-200">
+                      <span key={tech} className="px-3 py-1 bg-white rounded-full text-sm font-medium text-brand border border-brand-soft">
                         {tech}
                       </span>
                     ))}
@@ -504,7 +504,7 @@ export default function ServicesPage() {
                 </div>
               </div>
               <div className="mt-10 lg:mt-0">
-                <div className="bg-gradient-to-br from-purple-500 to-pink-600 rounded-2xl p-8 text-white">
+                <div className="bg-gradient-to-br from-brand to-brand-strong rounded-2xl p-8 text-white">
                   <div className="text-6xl mb-6">💻</div>
                   <h3 className="text-2xl font-bold mb-6">{t.custom.processTitle}</h3>
                   <div className="space-y-4">
@@ -538,12 +538,12 @@ export default function ServicesPage() {
                       <div key={idx} className="rounded-xl bg-gray-800 p-4">
                         <div className="flex items-center justify-between">
                           <p className="text-sm text-gray-400">{t.cloud.regionLabel} {idx + 1}</p>
-                          <p className="text-sm text-indigo-300">{t.cloud.uptimeLabel}</p>
+                          <p className="text-sm text-brand-mint">{t.cloud.uptimeLabel}</p>
                         </div>
                         <div className="mt-2 flex items-center justify-between">
                           <p className="text-3xl font-semibold">{uptime}%</p>
                           <div className="h-2 w-24 overflow-hidden rounded-full bg-gray-700">
-                            <div className="h-full bg-indigo-400" style={{ width: `${uptime}%` }}></div>
+                            <div className="h-full bg-brand-mint" style={{ width: `${uptime}%` }}></div>
                           </div>
                         </div>
                       </div>
@@ -577,7 +577,7 @@ export default function ServicesPage() {
       <section className="bg-gray-50 py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.additional.label}</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.additional.label}</p>
             <h2 className="mt-2 text-3xl font-bold text-gray-900">{t.additional.title}</h2>
             <p className="mt-4 text-gray-600 max-w-3xl mx-auto">
               {t.additional.subtitle}
@@ -586,7 +586,7 @@ export default function ServicesPage() {
           <div className="grid gap-8 lg:grid-cols-3">
             {t.additional.cards.map((card) => (
               <div key={card.title} className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-500">{card.tag}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand">{card.tag}</p>
                 <h3 className="mt-2 text-xl font-semibold text-gray-900">{card.title}</h3>
                 <p className="mt-3 text-sm text-gray-600">
                   {card.body}
@@ -602,18 +602,18 @@ export default function ServicesPage() {
         </div>
       </section>
 
-      <section className="bg-indigo-700 py-16">
+      <section className="bg-brand-strong py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl font-extrabold text-white mb-4">
             {t.cta.title}
           </h2>
-          <p className="text-xl text-indigo-200 mb-8">
+          <p className="text-xl text-brand-mint mb-8">
             {t.cta.subtitle}
           </p>
           <div className="flex justify-center space-x-4">
             <Link
               href="/contact"
-              className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-indigo-600 bg-white hover:bg-gray-50"
+              className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-brand bg-white hover:bg-gray-50"
             >
               {t.cta.primaryCta}
             </Link>
@@ -621,7 +621,7 @@ export default function ServicesPage() {
               href="https://edgepoint.co.nz"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center px-6 py-3 border-2 border-white text-base font-medium rounded-md text-white hover:bg-indigo-600"
+              className="inline-flex items-center px-6 py-3 border-2 border-white text-base font-medium rounded-md text-white hover:bg-brand"
             >
               {t.cta.secondaryCta}
             </a>
@@ -641,16 +641,16 @@ export default function ServicesPage() {
             <div>
               <h3 className="text-sm font-semibold text-gray-900 tracking-wider uppercase mb-4">{t.footer.productLabel}</h3>
               <ul className="space-y-2">
-                <li><Link href="/features" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.productLinks.features}</Link></li>
-                <li><Link href="/login" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.productLinks.login}</Link></li>
+                <li><Link href="/features" className="text-gray-500 text-sm hover:text-brand">{t.footer.productLinks.features}</Link></li>
+                <li><Link href="/login" className="text-gray-500 text-sm hover:text-brand">{t.footer.productLinks.login}</Link></li>
               </ul>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-gray-900 tracking-wider uppercase mb-4">{t.footer.companyLabel}</h3>
               <ul className="space-y-2">
-                <li><Link href="/about" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.about}</Link></li>
-                <li><Link href="/services" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.services}</Link></li>
-                <li><Link href="/contact" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.contact}</Link></li>
+                <li><Link href="/about" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.about}</Link></li>
+                <li><Link href="/services" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.services}</Link></li>
+                <li><Link href="/contact" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.contact}</Link></li>
               </ul>
             </div>
             <div>
@@ -661,7 +661,7 @@ export default function ServicesPage() {
                   href="https://edgepoint.co.nz"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-indigo-600 hover:text-indigo-500 font-medium"
+                  className="text-brand hover:text-brand font-medium"
                 >
                   Edgepoint.co.nz
                 </a>

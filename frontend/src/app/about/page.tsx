@@ -165,10 +165,10 @@ export default function AboutPage() {
     <div className="home-apple min-h-screen bg-white text-[color:var(--ink)]">
       <MarketingNav />
 
-      <section className="bg-gradient-to-br from-indigo-50 via-white to-white py-20">
+      <section className="bg-gradient-to-br from-brand-tint via-white to-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center">
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.hero.label}</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.hero.label}</p>
             <h1 className="mt-2 text-4xl font-extrabold text-gray-900 sm:text-5xl md:text-6xl">
               {t.hero.title}
             </h1>
@@ -178,7 +178,7 @@ export default function AboutPage() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <Link
                 href="/services"
-                className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+                className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
               >
                 {t.hero.primaryCta}
               </Link>
@@ -221,7 +221,7 @@ export default function AboutPage() {
               </p>
             </div>
             <div className="mt-10 lg:mt-0">
-              <div className="bg-gradient-to-br from-orange-400 to-pink-500 rounded-2xl p-8 text-white">
+              <div className="bg-gradient-to-br from-brand to-brand-strong rounded-2xl p-8 text-white">
                 <div className="space-y-6">
                   {t.mission.highlights.map((item, index) => (
                     <div key={item.title} className="flex items-start">
@@ -232,7 +232,7 @@ export default function AboutPage() {
                       </div>
                       <div className="ml-4">
                         <h3 className="text-xl font-bold mb-2">{item.title}</h3>
-                        <p className="text-orange-100">{item.body}</p>
+                        <p className="text-brand-mint">{item.body}</p>
                       </div>
                     </div>
                   ))}
@@ -275,7 +275,7 @@ export default function AboutPage() {
               {t.team.subtitle}
             </p>
           </div>
-          <div className="bg-gradient-to-br from-indigo-50 to-white rounded-2xl p-12">
+          <div className="bg-gradient-to-br from-brand-tint to-white rounded-2xl p-12">
             <div className="lg:grid lg:grid-cols-2 lg:gap-12 items-center">
               <div>
                 <h3 className="text-2xl font-bold text-gray-900 mb-4">
@@ -291,7 +291,7 @@ export default function AboutPage() {
                   href="https://edgepoint.co.nz"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center text-indigo-600 hover:text-indigo-700 font-semibold"
+                  className="inline-flex items-center text-brand hover:text-brand-strong font-semibold"
                 >
                   {t.team.visitCta}
                   <svg className="ml-2 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -300,7 +300,7 @@ export default function AboutPage() {
                 </a>
               </div>
               <div className="mt-10 lg:mt-0">
-                <div className="bg-white rounded-lg p-8 shadow-lg border-2 border-indigo-100">
+                <div className="bg-white rounded-lg p-8 shadow-lg border-2 border-brand-soft">
                   <div className="space-y-4">
                     {t.team.services.map((service) => (
                       <div key={service} className="flex items-center">
@@ -318,24 +318,24 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="bg-indigo-700 py-16">
+      <section className="bg-brand-strong py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl font-extrabold text-white mb-4">
             {t.cta.title}
           </h2>
-          <p className="text-xl text-indigo-200 mb-8">
+          <p className="text-xl text-brand-mint mb-8">
             {t.cta.subtitle}
           </p>
           <div className="flex justify-center space-x-4">
             <Link
               href="/login"
-              className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-indigo-600 bg-white hover:bg-gray-50"
+              className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-brand bg-white hover:bg-gray-50"
             >
               {t.cta.primaryCta}
             </Link>
             <Link
               href="/contact"
-              className="inline-flex items-center px-6 py-3 border-2 border-white text-base font-medium rounded-md text-white hover:bg-indigo-600"
+              className="inline-flex items-center px-6 py-3 border-2 border-white text-base font-medium rounded-md text-white hover:bg-brand"
             >
               {t.cta.secondaryCta}
             </Link>
@@ -355,16 +355,16 @@ export default function AboutPage() {
             <div>
               <h3 className="text-sm font-semibold text-gray-900 tracking-wider uppercase mb-4">{t.footer.productLabel}</h3>
               <ul className="space-y-2">
-                <li><Link href="/features" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.productLinks.features}</Link></li>
-                <li><Link href="/login" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.productLinks.login}</Link></li>
+                <li><Link href="/features" className="text-gray-500 text-sm hover:text-brand">{t.footer.productLinks.features}</Link></li>
+                <li><Link href="/login" className="text-gray-500 text-sm hover:text-brand">{t.footer.productLinks.login}</Link></li>
               </ul>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-gray-900 tracking-wider uppercase mb-4">{t.footer.companyLabel}</h3>
               <ul className="space-y-2">
-                <li><Link href="/about" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.about}</Link></li>
-                <li><Link href="/services" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.services}</Link></li>
-                <li><Link href="/contact" className="text-gray-500 text-sm hover:text-indigo-600">{t.footer.companyLinks.contact}</Link></li>
+                <li><Link href="/about" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.about}</Link></li>
+                <li><Link href="/services" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.services}</Link></li>
+                <li><Link href="/contact" className="text-gray-500 text-sm hover:text-brand">{t.footer.companyLinks.contact}</Link></li>
               </ul>
             </div>
             <div>
@@ -375,7 +375,7 @@ export default function AboutPage() {
                   href="https://edgepoint.co.nz"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-indigo-600 hover:text-indigo-500 font-medium"
+                  className="text-brand hover:text-brand font-medium"
                 >
                   Edgepoint.co.nz
                 </a>

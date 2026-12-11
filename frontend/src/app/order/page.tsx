@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { menuService } from '@/services/menu.service';
+import { ModalDialog } from '@/components/ModalDialog';
 import { tenantHeaders } from '@/lib/tenant';
 import { ordersService, CreateOrderData } from '@/services/orders.service';
 import { MenuItem, MenuCategory, Order } from '@/types';
@@ -39,6 +40,7 @@ function PublicOrderPageContent() {
   const [enableCabinetFoods, setEnableCabinetFoods] = useState(true);
   const [currency, setCurrency] = useState<string>('IDR');
   const [showSummary, setShowSummary] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
   const [upsellItemIds, setUpsellItemIds] = useState<string[]>([]);
   const [statusOrderNumber, setStatusOrderNumber] = useState(() => {
     const now = new Date();
@@ -142,7 +144,6 @@ function PublicOrderPageContent() {
       }
       return [{ menuItem, quantity: 1, notes: '', addedAt: Date.now(), sizeLabel, unitPrice }, ...prev];
     });
-    setShowCart(true);
     setDetailItem(null);
   };
 
@@ -175,13 +176,14 @@ function PublicOrderPageContent() {
   };
 
   const handleProceedToSummary = () => {
+    setCheckoutError('');
     if (!customerName.trim() || !customerPhone.trim()) {
-      alert('Please enter your name and phone number');
+      setCheckoutError('Enter your name and phone number to continue.');
       return;
     }
 
     if (cart.length === 0) {
-      alert('Your cart is empty');
+      setCheckoutError('Add an item before placing your order.');
       return;
     }
 
@@ -190,13 +192,15 @@ function PublicOrderPageContent() {
   };
 
   const handleSubmitOrder = async () => {
+    if (submitting) return;
+    setCheckoutError('');
     if (!customerName.trim() || !customerPhone.trim()) {
-      alert('Please enter your name and phone number');
+      setCheckoutError('Enter your name and phone number to continue.');
       return;
     }
 
     if (cart.length === 0) {
-      alert('Your cart is empty');
+      setCheckoutError('Add an item before placing your order.');
       return;
     }
 
@@ -221,11 +225,12 @@ function PublicOrderPageContent() {
 
       const order = await ordersService.create(orderData);
       setOrderNumber(order.orderNumber);
+      setShowSummary(false);
       setOrderSuccess(true);
       setCart([]);
     } catch (error) {
       console.error('Failed to create order:', error);
-      alert('Failed to place order. Please try again.');
+      setCheckoutError('Could not place your order. Try again.');
     } finally {
       setSubmitting(false);
     }
@@ -268,24 +273,21 @@ function PublicOrderPageContent() {
   };
 
   const categories = [
-    { value: 'ALL', label: 'All Items', color: 'bg-gray-500' },
-    { value: MenuCategory.DRINKS, label: 'Drinks', color: 'bg-blue-500' },
-    { value: MenuCategory.MAIN_FOODS, label: 'Main Foods', color: 'bg-orange-500' },
-    { value: MenuCategory.SNACKS, label: 'Snacks', color: 'bg-yellow-500' },
-    { value: MenuCategory.CABINET_FOOD, label: 'Cabinet Food', color: 'bg-purple-500' },
-    { value: MenuCategory.CAKES, label: 'Cakes', color: 'bg-pink-500' },
+    { value: 'ALL', label: 'All Items' },
+    { value: MenuCategory.DRINKS, label: 'Drinks' },
+    { value: MenuCategory.MAIN_FOODS, label: 'Main Foods' },
+    { value: MenuCategory.SNACKS, label: 'Snacks' },
+    { value: MenuCategory.CABINET_FOOD, label: 'Cabinet Food' },
+    { value: MenuCategory.CAKES, label: 'Cakes' },
   ];
 
-  const getCategoryColor = (category: MenuCategory) => {
-    const cat = categories.find(c => c.value === category);
-    return cat?.color || 'bg-gray-500';
-  };
+  const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="motion-safe:animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">{t.common.loading}</p>
         </div>
       </div>
@@ -303,7 +305,7 @@ function PublicOrderPageContent() {
           </div>
           <h2 className="text-2xl font-bold text-gray-900 mb-2">{t.order.orderSuccess}</h2>
           <p className="text-gray-600 mb-4">{t.order.orderNumber}:</p>
-          <div className="text-4xl font-bold text-indigo-600 mb-6">{orderNumber}</div>
+          <div className="text-4xl font-bold text-brand mb-6">{orderNumber}</div>
           <p className="text-sm text-gray-500 mb-6">
             {t.order.trackOrder}
           </p>
@@ -315,7 +317,7 @@ function PublicOrderPageContent() {
               setOrderNotes('');
               setOrderNumber('');
             }}
-            className="w-full px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium"
+            className="w-full px-6 py-3 bg-brand text-white rounded-lg hover:bg-brand-strong font-medium"
           >
             {t.order.placeAnother}
           </button>
@@ -325,21 +327,23 @@ function PublicOrderPageContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24">
+    <div className="brew-guest pb-16">
       {/* Header */}
-      <div className="bg-white shadow-sm sticky top-0 z-10">
+      <div className="brew-guest-chrome sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{t.order.browseMenu}</h1>
+              <p className="text-xs font-bold text-[var(--accent-strong)]">BrewPoint</p>
+              <h1 className="brew-heading">{t.order.browseMenu}</h1>
               {tableId && <p className="text-sm text-gray-600">Table Order</p>}
             </div>
-            <div className="flex items-center space-x-3">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Language Switcher */}
               <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
                 <button
+                  aria-pressed={language === 'en'}
                   onClick={() => setLanguage('en')}
-                  className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+                  className={`min-h-11 rounded px-2.5 text-sm font-medium transition-colors ${
                     language === 'en'
                       ? 'bg-white text-gray-900 shadow-sm'
                       : 'text-gray-600 hover:text-gray-900'
@@ -348,8 +352,9 @@ function PublicOrderPageContent() {
                   EN
                 </button>
                 <button
+                  aria-pressed={language === 'id'}
                   onClick={() => setLanguage('id')}
-                  className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+                  className={`min-h-11 rounded px-2.5 text-sm font-medium transition-colors ${
                     language === 'id'
                       ? 'bg-white text-gray-900 shadow-sm'
                       : 'text-gray-600 hover:text-gray-900'
@@ -359,53 +364,50 @@ function PublicOrderPageContent() {
                 </button>
               </div>
               <button
-                onClick={() => setShowCart(true)}
-                className="relative bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700"
+                type="button"
+                onClick={event => { event.currentTarget.focus(); setCheckoutError(''); setShowCart(true); }}
+                className="brew-button"
               >
-                <svg className="h-6 w-6 inline-block mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
-                {t.order.cart} ({cart.length})
-                {cart.length > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-6 w-6 flex items-center justify-center">
-                    {cart.reduce((sum, item) => sum + item.quantity, 0)}
-                  </span>
-                )}
+                {t.order.cart} ({cartCount})
               </button>
             </div>
           </div>
         </div>
       </div>
+      <p role="status" className="sr-only">{t.order.cart}: {cartCount}</p>
 
       {/* Order Status Lookup */}
       <div className="max-w-7xl mx-auto px-4 pt-6">
-        <div className="bg-white rounded-lg shadow-sm border p-4 md:p-6">
-          <div className="flex flex-col md:flex-row md:items-end md:space-x-4 space-y-3 md:space-y-0">
+        <details className="brew-panel px-4 py-2 md:px-5">
+          <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-bold">{language === 'id' ? 'Lacak pesanan' : 'Track an order'}</summary>
+          <div className="flex flex-col pb-3 md:flex-row md:items-end md:space-x-4 space-y-3 md:space-y-0">
             <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Order Number</label>
+              <label htmlFor="tracking-number" className="block text-sm font-medium text-gray-700 mb-1">Order Number</label>
               <input
                 type="text"
+                id="tracking-number"
                 value={statusOrderNumber}
                 onChange={(e) => setStatusOrderNumber(e.target.value)}
                 placeholder="e.g. ORD-20250101-001"
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               />
             </div>
             <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+              <label htmlFor="tracking-phone" className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
               <input
                 type="tel"
+                id="tracking-phone"
                 value={statusPhone}
                 onChange={(e) => setStatusPhone(e.target.value)}
                 placeholder="Phone used for the order"
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               />
             </div>
             <div>
               <button
                 onClick={handleStatusLookup}
                 disabled={statusLoading}
-                className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {statusLoading ? 'Checking...' : 'Check Status'}
               </button>
@@ -449,7 +451,7 @@ function PublicOrderPageContent() {
                   <button
                     onClick={handleClearTable}
                     disabled={statusLoading}
-                    className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 py-2 bg-status-warning text-status-warning-ink rounded-lg hover:brightness-95 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {statusLoading ? 'Clearing...' : 'Clear Table for Next Guest'}
                   </button>
@@ -465,20 +467,21 @@ function PublicOrderPageContent() {
               )}
             </div>
           )}
-        </div>
+        </details>
       </div>
 
       {/* Category Tabs */}
-      <div className="bg-white border-b sticky top-16 z-10">
+      <div className="border-b border-[var(--line)]">
         <div className="max-w-7xl mx-auto px-4 py-3">
-          <div className="flex overflow-x-auto space-x-2 pb-2">
+          <div className="flex gap-2 overflow-x-auto pb-1">
             {categories.map((cat) => (
               <button
                 key={cat.value}
+                aria-pressed={selectedCategory === cat.value}
                 onClick={() => setSelectedCategory(cat.value)}
-                className={`px-4 py-2 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                className={`min-h-11 shrink-0 rounded-full px-4 py-2 font-semibold whitespace-nowrap ${
                   selectedCategory === cat.value
-                    ? `${cat.color} text-white`
+                    ? 'bg-[var(--accent)] text-white'
                     : 'bg-gray-100 text-gray-700'
                 }`}
               >
@@ -496,83 +499,49 @@ function PublicOrderPageContent() {
             <p className="text-gray-500">No items available in this category</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredItems.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow overflow-hidden"
-                onClick={() => openDetail(item)}
-              >
-                <div className="relative h-40 bg-gray-200">
-                  {item.imageUrl ? (
-                    <img
-                      src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000'}${item.imageUrl}`}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex items-center justify-center h-full">
-                      <svg className="h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                    </div>
-                  )}
-                  <span className={`absolute top-2 left-2 px-2 py-1 rounded-full text-xs font-semibold text-white ${getCategoryColor(item.category)}`}>
-                    {item.category}
-                  </span>
-                </div>
-                <div className="p-3">
-                  <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2">{item.name}</h3>
-                  {item.description && (
-                    <p className="text-xs text-gray-500 mb-2 line-clamp-2">{item.description}</p>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <span className="text-lg font-bold text-indigo-600">
-                      {formatCurrency(
-                        Number(item.price ?? item.sizes?.[0]?.price ?? 0),
-                        currency
-                      )}
-                    </span>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            {filteredItems.map(item => (
+              <li key={item.id} className="brew-menu-card flex min-w-0 flex-col">
+                {item.imageUrl && (
+                  <img
+                    src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000'}${item.imageUrl}`}
+                    alt=""
+                    loading="lazy"
+                    className="aspect-[4/3] w-full object-cover"
+                  />
+                )}
+                <div className="flex flex-1 flex-col gap-1.5 p-3 sm:p-4">
+                  <p className="text-xs font-semibold text-[var(--muted)]">{categories.find(category => category.value === item.category)?.label || item.category.replace(/_/g, ' ')}</p>
+                  <h2 className="font-bold leading-tight">
+                    <button type="button" onClick={event => { event.currentTarget.focus(); openDetail(item); }} className="min-h-11 break-words text-left hover:underline">{item.name}</button>
+                  </h2>
+                  {item.description && <p className="line-clamp-2 text-xs text-[var(--muted)]">{item.description}</p>}
+                  <div className="mt-auto grid gap-2 pt-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+                    <span className="break-words text-sm font-bold tabular-nums text-[var(--accent-strong)]">{formatCurrency(Number(item.price ?? item.sizes?.[0]?.price ?? 0), currency)}</span>
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (item.sizes && item.sizes.length > 0) {
-                          openDetail(item);
-                          return;
-                        }
-                        addToCart(item);
+                      type="button"
+                      aria-label={language === 'id' ? `Tambah ${item.name}` : `Add ${item.name}`}
+                      onClick={event => {
+                        event.currentTarget.focus();
+                        if (item.sizes?.length) openDetail(item);
+                        else addToCart(item);
                       }}
-                      className="px-3 py-1 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium"
+                      className="brew-button"
                     >
-                      Add
+                      {language === 'id' ? 'Tambah' : 'Add'}
                     </button>
                   </div>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
 
       {/* Cart Sidebar */}
       {showCart && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50">
-          <div className="fixed right-0 top-0 h-full w-full max-w-md bg-white shadow-xl overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b z-10">
-              <div className="flex items-center justify-between p-4">
-                <h2 className="text-xl font-bold text-gray-900">Your Cart</h2>
-                <button
-                  onClick={() => setShowCart(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4">
+        <ModalDialog title={t.order.cart} onDismiss={() => setShowCart(false)}>
+          <div className="space-y-3">
               {cart.length === 0 ? (
                 <div className="text-center py-12">
                   <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -581,7 +550,7 @@ function PublicOrderPageContent() {
                   <p className="mt-4 text-gray-500">Your cart is empty</p>
                   <button
                     onClick={() => setShowCart(false)}
-                    className="mt-4 px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium"
+                    className="mt-4 px-6 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong font-medium"
                   >
                     Browse Menu
                   </button>
@@ -592,7 +561,7 @@ function PublicOrderPageContent() {
                   <div className="sticky top-4 z-10">
                     <button
                       onClick={() => setShowCart(false)}
-                      className="w-full mb-4 px-4 py-3 bg-amber-500 text-white rounded-lg shadow-md hover:bg-amber-600 transition-colors font-semibold flex items-center justify-center space-x-2"
+                      className="w-full mb-4 px-4 py-3 border border-brand text-brand-strong rounded-lg bg-brand-tint hover:bg-brand-soft transition-colors font-semibold flex items-center justify-center space-x-2"
                     >
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -643,7 +612,7 @@ function PublicOrderPageContent() {
                                   }
                                   addToCart(item);
                                 }}
-                                className="mt-auto px-3 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 text-sm font-medium"
+                                className="mt-auto px-3 py-2 bg-brand text-white rounded-md hover:bg-brand-strong text-sm font-medium"
                               >
                                 Add
                               </button>
@@ -686,11 +655,11 @@ function PublicOrderPageContent() {
                           <span className="font-semibold">{item.quantity}</span>
                           <button
                             onClick={() => updateQuantity(item.menuItem.id, item.quantity + 1, item.sizeLabel)}
-                            className="w-8 h-8 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center"
+                            className="w-8 h-8 rounded-full bg-brand hover:bg-brand-strong text-white flex items-center justify-center"
                           >
                             +
                           </button>
-                          <span className="flex-1 text-right font-semibold text-indigo-600">
+                          <span className="flex-1 text-right font-semibold text-brand">
                             {formatCurrency(Number(item.unitPrice) * item.quantity, currency)}
                           </span>
                         </div>
@@ -699,7 +668,7 @@ function PublicOrderPageContent() {
                           placeholder="Special notes (optional)"
                           value={item.notes}
                           onChange={(e) => updateNotes(item.menuItem.id, e.target.value, item.sizeLabel)}
-                          className="w-full text-sm px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                          className="w-full text-sm px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand"
                         />
                       </div>
                     ))}
@@ -710,18 +679,22 @@ function PublicOrderPageContent() {
                     <h3 className="font-semibold text-gray-900">Your Information</h3>
                     <input
                       type="text"
+                      aria-label="Your name"
+                      autoComplete="name"
                       placeholder="Your Name *"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand"
                       required
                     />
                     <input
                       type="tel"
+                      aria-label="Phone number for your order"
+                      autoComplete="tel"
                       placeholder="Phone Number *"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand"
                       required
                     />
                     <textarea
@@ -729,15 +702,17 @@ function PublicOrderPageContent() {
                       value={orderNotes}
                       onChange={(e) => setOrderNotes(e.target.value)}
                       rows={3}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand"
                     />
                   </div>
+
+                  {checkoutError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{checkoutError}</p>}
 
                   {/* Total */}
                   <div className="border-t pt-4 mb-4">
                     <div className="flex justify-between items-center text-lg font-bold">
                       <span>Total</span>
-                      <span className="text-indigo-600">
+                      <span className="text-brand">
                         {formatCurrency(getTotalAmount(), currency)}
                       </span>
                     </div>
@@ -747,24 +722,20 @@ function PublicOrderPageContent() {
                   <button
                     onClick={handleProceedToSummary}
                     disabled={cart.length === 0}
-                    className="w-full py-4 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-bold text-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full py-4 bg-brand text-white rounded-lg hover:bg-brand-strong font-bold text-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Review Order
                   </button>
                 </>
               )}
-            </div>
           </div>
-        </div>
+        </ModalDialog>
       )}
 
       {/* Order Summary Modal */}
       {showSummary && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto">
-          <div className="min-h-screen flex items-center justify-center p-4">
-            <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-6">Order Summary</h2>
-
+        <ModalDialog title="Order Summary" onDismiss={() => setShowSummary(false)} dismissDisabled={submitting}>
+              {checkoutError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{checkoutError}</p>}
               {/* Customer Info */}
               <div className="mb-6 bg-gray-50 rounded-lg p-4">
                 <h3 className="font-semibold text-gray-900 mb-3">Customer Information</h3>
@@ -808,7 +779,7 @@ function PublicOrderPageContent() {
                           <div className="text-xs text-gray-500 mt-1">Note: {item.notes}</div>
                         )}
                       </div>
-                      <div className="font-semibold text-indigo-600">
+                      <div className="font-semibold text-brand">
                         {formatCurrency(Number(item.unitPrice) * item.quantity, currency)}
                       </div>
                     </div>
@@ -820,7 +791,7 @@ function PublicOrderPageContent() {
               <div className="border-t pt-4 mb-6">
                 <div className="flex justify-between items-center text-xl font-bold">
                   <span>Total Amount</span>
-                  <span className="text-indigo-600">
+                  <span className="text-brand">
                     {formatCurrency(getTotalAmount(), currency)}
                   </span>
                 </div>
@@ -830,64 +801,36 @@ function PublicOrderPageContent() {
               <div className="grid grid-cols-2 gap-4">
                 <button
                   onClick={() => {
+                    setCheckoutError('');
                     setShowSummary(false);
                     setShowCart(true);
                   }}
+                  disabled={submitting}
                   className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 font-medium"
                 >
                   Edit Order
                 </button>
                 <button
-                  onClick={async () => {
-                    setShowSummary(false);
-                    await handleSubmitOrder();
-                  }}
+                  onClick={() => void handleSubmitOrder()}
                   disabled={submitting}
-                  className="px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-6 py-3 bg-brand text-white rounded-lg hover:bg-brand-strong font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? 'Submitting...' : 'Submit Order'}
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
+        </ModalDialog>
       )}
 
       {/* Item Detail Modal */}
       {detailItem && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto">
-          <div className="min-h-screen flex items-center justify-center p-4">
-            <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6">
-              <div className="flex justify-between items-start mb-4">
-                <div>
-                  <h3 className="text-xl font-bold text-gray-900">{detailItem.name}</h3>
-                  {detailItem.category && (
-                    <p className="text-xs uppercase text-gray-500">{detailItem.category.replace(/_/g, ' ')}</p>
-                  )}
-                </div>
-                <button
-                  onClick={() => setDetailItem(null)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-
-              <div className="h-56 w-full rounded-lg overflow-hidden bg-gray-100 mb-4">
-                {detailItem.imageUrl ? (
-                  <img
-                    src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000'}${detailItem.imageUrl}`}
-                    alt={detailItem.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-                    No image
-                  </div>
-                )}
-              </div>
+        <ModalDialog title={detailItem.name} onDismiss={() => setDetailItem(null)}>
+          {detailItem.imageUrl && (
+            <img
+              src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000'}${detailItem.imageUrl}`}
+              alt=""
+              className="mb-4 max-h-56 w-full rounded-lg object-cover"
+            />
+          )}
 
               {detailItem.description && (
                 <p className="text-sm text-gray-700 mb-4">{detailItem.description}</p>
@@ -898,7 +841,7 @@ function PublicOrderPageContent() {
                   <p className="text-sm font-medium text-gray-800 mb-2">Choose a size</p>
                   <div className="space-y-2">
                     {detailItem.sizes.map((size) => (
-                      <label key={size.label} className="flex items-center justify-between border rounded-lg px-3 py-2 cursor-pointer hover:border-indigo-500">
+                      <label key={size.label} className="flex items-center justify-between border rounded-lg px-3 py-2 cursor-pointer hover:border-brand">
                         <div className="flex items-center">
                           <input
                             type="radio"
@@ -929,20 +872,15 @@ function PublicOrderPageContent() {
                 </button>
                 <button
                   onClick={() => {
-                    if (detailItem.sizes && detailItem.sizes.length > 0 && !detailSize) {
-                      alert('Please choose a size');
-                      return;
-                    }
                     addToCart(detailItem, detailSize || undefined);
                   }}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                  disabled={Boolean(detailItem.sizes?.length && !detailSize)}
+                  className="brew-button"
                 >
                   Add to Cart
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );
@@ -951,9 +889,9 @@ function PublicOrderPageContent() {
 export default function PublicOrderPage() {
   return (
     <Suspense fallback={
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-50 to-white">
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-tint to-white">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="motion-safe:animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading menu...</p>
         </div>
       </div>

@@ -1,4 +1,5 @@
-const CACHE_NAME = 'brewpoint-pwa-v1';
+const CACHE_PREFIX = 'brewpoint-pwa-';
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const CORE_ASSETS = [
   '/',
   '/offline.html',
@@ -24,7 +25,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)));
+      const oldCaches = keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME);
+      await Promise.all(oldCaches.map((key) => caches.delete(key)));
       await self.clients.claim();
     })()
   );
@@ -88,7 +90,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Next.js route data contains module references from the build that generated it.
+  if (
+    url.searchParams.has('_rsc') ||
+    request.headers.get('RSC') === '1' ||
+    request.headers.has('Next-Router-State-Tree')
+  ) {
+    return;
+  }
+
   if (request.mode === 'navigate') {
+    const registerPage = /^\/(?:pos|dashboard|login)(?:\/|$)/.test(url.pathname);
+    if (registerPage) {
+      event.respondWith(fetch(request).catch(() => caches.match('/offline.html')));
+      return;
+    }
     event.respondWith(networkFirst(request));
     return;
   }

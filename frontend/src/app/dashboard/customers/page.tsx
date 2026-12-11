@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { formatCurrency } from '@/lib/currency';
 import { tenantHeaders } from '@/lib/tenant';
+import { ConfirmAction } from '@/components/ConfirmAction';
+import { ActionFeedback, type ActionMessage } from '@/components/ActionFeedback';
 
 interface Customer {
   name: string;
@@ -27,6 +29,9 @@ export default function CustomersPage() {
   const [currency, setCurrency] = useState<string>('IDR');
   const [exporting, setExporting] = useState(false);
   const [deletingPhone, setDeletingPhone] = useState<string | null>(null);
+  const [deleteCustomer, setDeleteCustomer] = useState<Customer | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [feedback, setFeedback] = useState<ActionMessage | null>(null);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -111,6 +116,7 @@ export default function CustomersPage() {
   const handleExport = async () => {
     try {
       setExporting(true);
+      setFeedback(null);
       const response = await fetch(`${apiUrl}/orders/customers/export`, {
         credentials: 'include',
       });
@@ -126,29 +132,28 @@ export default function CustomersPage() {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Failed to export customers:', error);
-      alert('Failed to export customers. Please try again.');
+      setFeedback({ type: 'error', message: 'Could not export customers. Try again.' });
     } finally {
       setExporting(false);
     }
   };
 
-  const handleDeleteCustomer = async (phone: string) => {
-    if (!confirm('Delete this customer and all their orders? This cannot be undone.')) {
-      return;
-    }
+  const handleDeleteCustomer = async (customer: Customer) => {
+    if (deletingPhone) return;
+    const { name, phone } = customer;
+    setDeletingPhone(phone);
+    setDeleteError('');
     try {
-      setDeletingPhone(phone);
       const response = await fetch(`${apiUrl}/orders/customers/${encodeURIComponent(phone)}`, {
         method: 'DELETE',
         credentials: 'include',
       });
-      if (!response.ok) {
-        throw new Error('Failed to delete customer');
-      }
-      await loadCustomers();
-    } catch (error) {
-      console.error('Failed to delete customer:', error);
-      alert('Failed to delete customer. Please try again.');
+      if (!response.ok) throw new Error('Failed to delete customer');
+      setCustomers(current => current.filter(row => row.phone !== phone));
+      setDeleteCustomer(null);
+      setFeedback({ type: 'success', message: `${name} and their orders were deleted.` });
+    } catch {
+      setDeleteError(`Couldn't delete ${name}. Try again.`);
     } finally {
       setDeletingPhone(null);
     }
@@ -158,7 +163,7 @@ export default function CustomersPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="motion-safe:animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading customers...</p>
         </div>
       </div>
@@ -172,7 +177,7 @@ export default function CustomersPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Navigation */}
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center space-x-4">
@@ -191,7 +196,7 @@ export default function CustomersPage() {
               <button
                 onClick={handleExport}
                 disabled={exporting}
-                className="px-3 py-2 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-700 disabled:opacity-60"
+                className="px-3 py-2 bg-brand text-white rounded-md text-sm font-medium hover:bg-brand-strong disabled:opacity-60"
               >
                 {exporting ? 'Exporting…' : 'Export CSV'}
               </button>
@@ -200,7 +205,8 @@ export default function CustomersPage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="brew-content">
+        {feedback && <div className="mb-4"><ActionFeedback feedback={feedback} /></div>}
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           <div className="bg-white p-6 rounded-lg shadow-sm">
@@ -211,7 +217,7 @@ export default function CustomersPage() {
           </div>
           <div className="bg-white p-6 rounded-lg shadow-sm">
             <div className="text-sm text-gray-600">Total Orders</div>
-            <div className="mt-2 text-2xl md:text-3xl font-bold text-indigo-600 leading-snug break-all">
+            <div className="mt-2 text-2xl md:text-3xl font-bold text-brand leading-snug break-all">
               {customers.reduce((sum, c) => sum + c.orderCount, 0)}
             </div>
           </div>
@@ -227,7 +233,7 @@ export default function CustomersPage() {
                 placeholder="Search by name or phone..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full px-4 py-2 pl-10 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full px-4 py-2 pl-10 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
               />
               <svg
                 className="absolute left-3 top-3 h-5 w-5 text-gray-400"
@@ -245,7 +251,7 @@ export default function CustomersPage() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'recent' | 'orders' | 'spent')}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand"
               >
                 <option value="recent">Most Recent</option>
                 <option value="orders">Most Orders</option>
@@ -303,8 +309,8 @@ export default function CustomersPage() {
                     <tr key={`${customer.phone}-${index}`} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center">
-                          <div className="flex-shrink-0 h-10 w-10 bg-indigo-100 rounded-full flex items-center justify-center">
-                            <span className="text-indigo-600 font-semibold text-sm">
+                          <div className="flex-shrink-0 h-10 w-10 bg-brand-soft rounded-full flex items-center justify-center">
+                            <span className="text-brand font-semibold text-sm">
                               {customer.name.charAt(0).toUpperCase()}
                             </span>
                           </div>
@@ -333,12 +339,16 @@ export default function CustomersPage() {
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <button
                           onClick={() => viewCustomerOrders(customer.phone)}
-                          className="text-indigo-600 hover:text-indigo-900"
+                          className="text-brand hover:text-brand-strong"
                         >
                           View Orders
                         </button>
                         <button
-                          onClick={() => handleDeleteCustomer(customer.phone)}
+                          onClick={event => {
+                            event.currentTarget.focus();
+                            setDeleteError('');
+                            setDeleteCustomer(customer);
+                          }}
                           className="ml-4 text-red-600 hover:text-red-800 disabled:opacity-60"
                           disabled={deletingPhone === customer.phone}
                         >
@@ -353,6 +363,18 @@ export default function CustomersPage() {
           </div>
         )}
       </main>
+      {deleteCustomer && (
+        <ConfirmAction
+          title="Delete customer and orders"
+          description={`Permanently delete “${deleteCustomer.name}” (${deleteCustomer.phone}) and all orders linked to this customer. This cannot be undone.`}
+          confirmLabel="Delete customer"
+          pendingLabel="Deleting…"
+          pending={deletingPhone === deleteCustomer.phone}
+          error={deleteError}
+          onConfirm={() => void handleDeleteCustomer(deleteCustomer)}
+          onCancel={() => setDeleteCustomer(null)}
+        />
+      )}
     </div>
   );
 }

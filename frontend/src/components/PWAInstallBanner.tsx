@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 
 const DISMISS_KEY = 'pwa-ios-banner-dismissed';
 
@@ -18,6 +19,7 @@ const isStandalone = () => {
 };
 
 export default function PWAInstallBanner() {
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -41,7 +43,7 @@ export default function PWAInstallBanner() {
     }
   };
 
-  if (!visible && !modalOpen) return null;
+  if (pathname === '/pos' || (!visible && !modalOpen)) return null;
 
   return (
     <>

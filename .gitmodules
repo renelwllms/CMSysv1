@@ -1,0 +1,9 @@
+[submodule ".design-guides/dickwu"]
+	path = .design-guides/dickwu
+	url = https://github.com/dickwu/apple-design-skill.git
+[submodule ".design-guides/emil"]
+	path = .design-guides/emil
+	url = https://github.com/emilkowalski/skills.git
+[submodule ".design-guides/sigma"]
+	path = .design-guides/sigma
+	url = https://github.com/s1gmamale1/apple-design-skills.git

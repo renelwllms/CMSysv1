@@ -218,7 +218,7 @@ export default function NewOrderPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading...</p>
         </div>
       </div>
@@ -242,7 +242,7 @@ export default function NewOrderPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Navigation */}
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center space-x-4">
@@ -263,14 +263,14 @@ export default function NewOrderPage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="brew-content">
         {/* Progress Steps */}
         <div className="mb-8">
           <div className="flex items-center justify-center">
             <div className="flex items-center space-x-4">
               {/* Step 1 */}
-              <div className={`flex items-center ${step >= 1 ? 'text-indigo-600' : 'text-gray-400'}`}>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${step >= 1 ? 'bg-indigo-600 text-white' : 'bg-gray-200'}`}>
+              <div className={`flex items-center ${step >= 1 ? 'text-brand' : 'text-gray-400'}`}>
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${step >= 1 ? 'bg-brand text-white' : 'bg-gray-200'}`}>
                   1
                 </div>
                 <span className="ml-2 font-medium">Select Table</span>
@@ -279,8 +279,8 @@ export default function NewOrderPage() {
               <div className="w-16 h-1 bg-gray-300"></div>
 
               {/* Step 2 */}
-              <div className={`flex items-center ${step >= 2 ? 'text-indigo-600' : 'text-gray-400'}`}>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${step >= 2 ? 'bg-indigo-600 text-white' : 'bg-gray-200'}`}>
+              <div className={`flex items-center ${step >= 2 ? 'text-brand' : 'text-gray-400'}`}>
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${step >= 2 ? 'bg-brand text-white' : 'bg-gray-200'}`}>
                   2
                 </div>
                 <span className="ml-2 font-medium">Add Items</span>
@@ -289,8 +289,8 @@ export default function NewOrderPage() {
               <div className="w-16 h-1 bg-gray-300"></div>
 
               {/* Step 3 */}
-              <div className={`flex items-center ${step >= 3 ? 'text-indigo-600' : 'text-gray-400'}`}>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${step >= 3 ? 'bg-indigo-600 text-white' : 'bg-gray-200'}`}>
+              <div className={`flex items-center ${step >= 3 ? 'text-brand' : 'text-gray-400'}`}>
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${step >= 3 ? 'bg-brand text-white' : 'bg-gray-200'}`}>
                   3
                 </div>
                 <span className="ml-2 font-medium">Customer Info</span>
@@ -311,7 +311,7 @@ export default function NewOrderPage() {
                     setSelectedTable(table);
                     setStep(2);
                   }}
-                  className="p-6 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow border-2 border-gray-200 hover:border-indigo-600"
+                  className="p-6 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow border-2 border-gray-200 hover:border-brand"
                 >
                   <div className="text-center">
                     <div className="text-3xl font-bold text-gray-900 mb-2">
@@ -342,7 +342,7 @@ export default function NewOrderPage() {
                 {selectedTable && (
                   <button
                     onClick={() => setStep(1)}
-                    className="text-sm text-indigo-600 hover:text-indigo-700"
+                    className="text-sm text-brand hover:text-brand-strong"
                   >
                     Change Table (Table {selectedTable.tableNumber})
                   </button>
@@ -358,7 +358,7 @@ export default function NewOrderPage() {
                       onClick={() => setSelectedCategory(cat.value as MenuCategory | 'ALL')}
                       className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                         selectedCategory === cat.value
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-brand text-white'
                           : 'bg-white text-gray-700 hover:bg-gray-100'
                       }`}
                     >
@@ -375,7 +375,7 @@ export default function NewOrderPage() {
                   placeholder="Search menu items..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                 />
               </div>
 
@@ -407,7 +407,7 @@ export default function NewOrderPage() {
                         {item.description && (
                           <p className="text-sm text-gray-600 line-clamp-2">{item.description}</p>
                         )}
-                        <p className="text-lg font-bold text-indigo-600 mt-2">
+                        <p className="text-lg font-bold text-brand mt-2">
                           {item.sizes && item.sizes.length > 0
                             ? `${item.sizes[0].label}: ${formatCurrency(Number(item.sizes[0].price), currency)}`
                             : formatCurrency(item.price ?? item.sizes?.[0]?.price ?? 0, currency)}
@@ -423,7 +423,7 @@ export default function NewOrderPage() {
                           <button
                             key={size.label}
                             onClick={() => addToCart(item, size.label)}
-                            className="w-full mt-1 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg border border-indigo-200 transition-colors flex justify-between"
+                            className="w-full mt-1 px-4 py-2 bg-brand-tint hover:bg-brand-soft text-brand-strong rounded-lg border border-brand-soft transition-colors flex justify-between"
                           >
                             <span>{size.label}</span>
                             <span className="font-semibold">{formatCurrency(Number(size.price), currency)}</span>
@@ -433,7 +433,7 @@ export default function NewOrderPage() {
                     ) : (
                       <button
                         onClick={() => addToCart(item)}
-                        className="w-full mt-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                        className="w-full mt-2 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors"
                       >
                         Add to Order
                       </button>
@@ -506,7 +506,7 @@ export default function NewOrderPage() {
             placeholder="Special notes..."
             value={item.notes || ''}
             onChange={(e) => updateItemNotes(item.menuItem.id, e.target.value, item.sizeLabel)}
-            className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-indigo-500"
+            className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-brand"
           />
 
           <p className="text-right font-semibold text-gray-900 mt-2">
@@ -519,14 +519,14 @@ export default function NewOrderPage() {
                     <div className="border-t border-gray-300 pt-4 mb-4">
                       <div className="flex justify-between items-center text-xl font-bold">
                         <span>Total:</span>
-                        <span className="text-indigo-600">{formatCurrency(calculateTotal(), currency)}</span>
+                        <span className="text-brand">{formatCurrency(calculateTotal(), currency)}</span>
                       </div>
                     </div>
 
                     <button
                       onClick={() => setStep(3)}
                       disabled={cart.length === 0}
-                      className="w-full px-4 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full px-4 py-3 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Continue to Customer Info
                     </button>
@@ -552,7 +552,7 @@ export default function NewOrderPage() {
                     type="text"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Enter customer name"
                     required
                   />
@@ -566,7 +566,7 @@ export default function NewOrderPage() {
                     type="tel"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Enter phone number"
                     required
                   />
@@ -580,7 +580,7 @@ export default function NewOrderPage() {
                     value={orderNotes}
                     onChange={(e) => setOrderNotes(e.target.value)}
                     rows={3}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Any special requests or notes..."
                   />
                 </div>
@@ -613,7 +613,7 @@ export default function NewOrderPage() {
               <div className="border-t border-gray-300 pt-4">
                 <div className="flex justify-between text-xl font-bold">
                   <span>Total Amount:</span>
-                  <span className="text-indigo-600">{formatCurrency(calculateTotal(), currency)}</span>
+                  <span className="text-brand">{formatCurrency(calculateTotal(), currency)}</span>
                 </div>
               </div>
             </div>
@@ -629,7 +629,7 @@ export default function NewOrderPage() {
               <button
                 onClick={handleSubmitOrder}
                 disabled={submitting || !customerName || !customerPhone}
-                className="flex-1 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 px-4 py-3 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {submitting ? 'Submitting...' : 'Submit Order to Kitchen'}
               </button>

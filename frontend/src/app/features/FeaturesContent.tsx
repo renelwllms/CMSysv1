@@ -147,9 +147,9 @@ export default function FeaturesContent() {
     <div className="home-apple min-h-screen bg-white text-[color:var(--ink)]">
       <MarketingNav />
 
-      <section className="bg-gradient-to-br from-indigo-50 via-white to-white py-20">
+      <section className="bg-gradient-to-br from-brand-tint via-white to-white py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.hero.label}</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.hero.label}</p>
           <h1 className="mt-3 text-4xl font-extrabold text-gray-900 sm:text-5xl">
             {t.hero.title}
           </h1>
@@ -159,7 +159,7 @@ export default function FeaturesContent() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
               href="/contact?type=demo"
-              className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+              className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
             >
               {t.hero.primaryCta}
             </Link>
@@ -176,11 +176,11 @@ export default function FeaturesContent() {
       <section className="py-12 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="rounded-2xl border border-gray-200 bg-gray-50 px-6 py-8">
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.summaryLabel}</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.summaryLabel}</p>
             <ul className="mt-4 grid gap-3 sm:grid-cols-2 text-sm text-gray-700">
               {t.summary.map((item) => (
                 <li key={item} className="flex items-start gap-2">
-                  <span className="mt-1 text-indigo-600">•</span>
+                  <span className="mt-1 text-brand">•</span>
                   <span>{item}</span>
                 </li>
               ))}
@@ -192,7 +192,7 @@ export default function FeaturesContent() {
       <section className="py-16 bg-gray-50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center">
-            <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">{t.modules.label}</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-brand">{t.modules.label}</p>
             <h2 className="mt-2 text-3xl font-bold text-gray-900">{t.modules.title}</h2>
             <p className="mt-4 text-gray-600">
               {t.modules.subtitle}
@@ -224,7 +224,7 @@ export default function FeaturesContent() {
                 <ul className="mt-4 space-y-2 text-sm text-gray-600">
                   {module.bullets.map((bullet) => (
                     <li key={bullet} className="flex items-start gap-2">
-                      <span className="mt-1 text-indigo-600">•</span>
+                      <span className="mt-1 text-brand">•</span>
                       <span>{bullet}</span>
                     </li>
                   ))}
@@ -245,7 +245,7 @@ export default function FeaturesContent() {
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <Link
                 href="/contact?type=demo"
-                className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+                className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
               >
                 {t.cta.primaryCta}
               </Link>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 
 type UserChoiceOutcome = 'accepted' | 'dismissed';
 
@@ -10,6 +11,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export default function PWAInstallButton() {
+  const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [hidden, setHidden] = useState(false);
 
@@ -43,7 +45,7 @@ export default function PWAInstallButton() {
     setDeferredPrompt(null);
   };
 
-  if (!deferredPrompt || hidden) {
+  if (pathname === '/pos' || !deferredPrompt || hidden) {
     return null;
   }
 

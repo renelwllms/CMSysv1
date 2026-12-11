@@ -75,11 +75,11 @@ export default function PricingContent() {
     <div className="home-apple min-h-screen bg-white text-[color:var(--ink)]">
       <MarketingNav />
 
-      <section className="bg-gradient-to-br from-gray-900 via-gray-900 to-indigo-900 py-20">
+      <section className="bg-gradient-to-br from-gray-900 via-gray-900 to-brand-deep py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-white">
-          <p className="text-sm font-semibold uppercase tracking-wide text-indigo-300">{t.hero.label}</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-brand-mint">{t.hero.label}</p>
           <h1 className="mt-3 text-4xl font-extrabold sm:text-5xl">{t.hero.title}</h1>
-          <p className="mt-6 text-lg text-indigo-100 max-w-3xl mx-auto">
+          <p className="mt-6 text-lg text-brand-mint max-w-3xl mx-auto">
             {t.hero.subtitle}
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
@@ -96,7 +96,7 @@ export default function PricingContent() {
               {t.hero.secondaryCta}
             </Link>
           </div>
-          <p className="mt-4 text-xs uppercase tracking-widest text-indigo-200">{t.hero.micro}</p>
+          <p className="mt-4 text-xs uppercase tracking-widest text-brand-mint">{t.hero.micro}</p>
         </div>
       </section>
 
@@ -107,7 +107,7 @@ export default function PricingContent() {
             <ul className="mt-6 grid gap-3 sm:grid-cols-2 text-sm text-gray-700">
               {t.includes.map((item) => (
                 <li key={item} className="flex items-start gap-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
-                  <span className="mt-1 text-indigo-600">•</span>
+                  <span className="mt-1 text-brand">•</span>
                   <span>{item}</span>
                 </li>
               ))}
@@ -122,7 +122,7 @@ export default function PricingContent() {
           <ol className="mt-6 grid gap-4 sm:grid-cols-3 text-sm text-gray-700">
             {t.steps.map((step, index) => (
               <li key={step} className="rounded-xl border border-gray-200 bg-white p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Step {index + 1}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand">Step {index + 1}</p>
                 <p className="mt-2 font-medium text-gray-900">{step}</p>
               </li>
             ))}
@@ -137,7 +137,7 @@ export default function PricingContent() {
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
               href="/contact?type=pricing"
-              className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-8 py-3 text-base font-medium text-white shadow hover:bg-indigo-700"
+              className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
             >
               {t.cta.primaryCta}
             </Link>

@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { menuService } from '@/services/menu.service';
 import { MenuItem, MenuCategory } from '@/types';
 import MenuItemForm from '@/components/MenuItemForm';
+import { ActionFeedback, type ActionMessage } from '@/components/ActionFeedback';
+import { ConfirmAction } from '@/components/ConfirmAction';
 import { formatCurrency } from '@/lib/currency';
 import { tenantHeaders } from '@/lib/tenant';
 
@@ -19,9 +21,13 @@ export default function MenuManagementPage() {
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<MenuItem | null>(null);
+  const [pendingItem, setPendingItem] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [menuError, setMenuError] = useState(false);
+  const [feedback, setFeedback] = useState<ActionMessage | null>(null);
   const [currency, setCurrency] = useState<string>('IDR');
-  const [categories, setCategories] = useState<Array<{ value: string; label: string; color: string }>>([]);
+  const [categories, setCategories] = useState<Array<{ value: string; label: string }>>([]);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -52,13 +58,15 @@ export default function MenuManagementPage() {
     filterItems();
   }, [menuItems, selectedCategory, searchTerm]);
 
-  const loadMenuItems = async () => {
+  const loadMenuItems = async (showLoader = true) => {
     try {
-      setLoading(true);
+      if (showLoader) setLoading(true);
       const items = await menuService.getAll();
       setMenuItems(items);
+      setMenuError(false);
     } catch (error) {
       console.error('Failed to load menu items:', error);
+      setMenuError(true);
     } finally {
       setLoading(false);
     }
@@ -79,34 +87,16 @@ export default function MenuManagementPage() {
         ...defaults.filter((category) => merged.has(category)),
         ...Array.from(merged).filter((category) => !defaults.includes(category)).sort(),
       ];
-      const palette = [
-        'bg-blue-500',
-        'bg-orange-500',
-        'bg-yellow-500',
-        'bg-purple-500',
-        'bg-pink-500',
-        'bg-green-500',
-        'bg-teal-500',
-        'bg-cyan-500',
-        'bg-rose-500',
-      ];
-      const options = ordered.map((value, index) => ({
+      setCategories([{ value: 'ALL', label: 'All Items' }, ...ordered.map(value => ({
         value,
         label: formatCategoryLabel(value),
-        color: palette[index % palette.length],
-      }));
-      setCategories([{ value: 'ALL', label: 'All Items', color: 'bg-gray-500' }, ...options]);
+      }))]);
     } catch (error) {
       console.error('Failed to load categories:', error);
-      const defaults = Object.values(MenuCategory) as string[];
-      setCategories([
-        { value: 'ALL', label: 'All Items', color: 'bg-gray-500' },
-        ...defaults.map((value, index) => ({
-          value,
-          label: formatCategoryLabel(value),
-          color: ['bg-blue-500', 'bg-orange-500', 'bg-yellow-500', 'bg-purple-500', 'bg-pink-500', 'bg-green-500'][index % 6],
-        })),
-      ]);
+      setCategories([{ value: 'ALL', label: 'All Items' }, ...Object.values(MenuCategory).map(value => ({
+        value,
+        label: formatCategoryLabel(value),
+      }))]);
     }
   };
 
@@ -127,29 +117,36 @@ export default function MenuManagementPage() {
     setFilteredItems(filtered);
   };
 
-  const handleToggleAvailability = async (id: string) => {
+  const handleToggleAvailability = async (item: MenuItem) => {
+    if (pendingItem) return;
+    setPendingItem(item.id);
+    setFeedback(null);
     try {
-      await menuService.toggleAvailability(id);
-      await loadMenuItems();
-    } catch (error) {
-      console.error('Failed to toggle availability:', error);
+      const updated = await menuService.toggleAvailability(item.id);
+      setMenuItems(current => current.map(row => row.id === item.id ? updated : row));
+      setFeedback({ type: 'success', message: `${item.name} is now ${updated.isAvailable ? 'available' : 'unavailable'}.` });
+    } catch {
+      setFeedback({ type: 'error', message: `Couldn't change availability for ${item.name}. Try again.` });
+    } finally {
+      setPendingItem(null);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (item: MenuItem) => {
+    if (pendingItem) return;
+    setPendingItem(item.id);
+    setDeleteError('');
     try {
-      await menuService.delete(id);
-      await loadMenuItems();
-      await loadCategories();
+      await menuService.delete(item.id);
+      setMenuItems(current => current.filter(row => row.id !== item.id));
       setDeleteConfirm(null);
-    } catch (error) {
-      console.error('Failed to delete item:', error);
+      setFeedback({ type: 'success', message: `${item.name} was removed from the menu.` });
+      void loadCategories();
+    } catch {
+      setDeleteError(`Couldn't delete ${item.name}. Try again.`);
+    } finally {
+      setPendingItem(null);
     }
-  };
-
-  const getCategoryColor = (category: MenuCategory) => {
-    const cat = categories.find(c => c.value === category);
-    return cat?.color || 'bg-gray-500';
   };
 
   const getCategoryLabel = (category: MenuCategory) => {
@@ -161,7 +158,7 @@ export default function MenuManagementPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="motion-safe:animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading menu...</p>
         </div>
       </div>
@@ -175,7 +172,7 @@ export default function MenuManagementPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Navigation */}
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center space-x-4">
@@ -192,8 +189,8 @@ export default function MenuManagementPage() {
             <div className="flex items-center space-x-3">
               <span className="text-sm text-gray-600">{user.fullName}</span>
               <button
-                onClick={() => setShowAddModal(true)}
-                className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                onClick={event => { event.currentTarget.focus(); setShowAddModal(true); }}
+                className="inline-flex items-center px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors"
               >
                 <svg className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -205,7 +202,7 @@ export default function MenuManagementPage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="brew-content">
         {/* Filters */}
         <div className="mb-6 space-y-4">
           {/* Category Tabs */}
@@ -213,10 +210,12 @@ export default function MenuManagementPage() {
             {categories.map((cat) => (
               <button
                 key={cat.value}
+                type="button"
+                aria-pressed={selectedCategory === cat.value}
                 onClick={() => setSelectedCategory(cat.value)}
                 className={`px-4 py-2 rounded-lg font-medium transition-colors ${
                   selectedCategory === cat.value
-                    ? `${cat.color} text-white`
+                    ? 'bg-brand-soft text-brand-strong ring-1 ring-inset ring-brand'
                     : 'bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
@@ -235,10 +234,11 @@ export default function MenuManagementPage() {
           <div className="relative">
             <input
               type="text"
+              aria-label="Search menu items"
               placeholder="Search menu items..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full px-4 py-3 pl-12 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              className="w-full px-4 py-3 pl-12 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
             />
             <svg
               className="absolute left-4 top-3.5 h-5 w-5 text-gray-400"
@@ -251,134 +251,69 @@ export default function MenuManagementPage() {
           </div>
         </div>
 
-        {/* Menu Items Grid */}
-        {filteredItems.length === 0 ? (
-          <div className="text-center py-12">
-            <svg
-              className="mx-auto h-12 w-12 text-gray-400"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-            </svg>
-            <h3 className="mt-2 text-sm font-medium text-gray-900">No menu items found</h3>
-            <p className="mt-1 text-sm text-gray-500">Get started by creating a new menu item.</p>
+        {feedback && <div className="mb-4"><ActionFeedback feedback={feedback} /></div>}
+
+        {menuError && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+            <p role="alert">{menuItems.length ? "Couldn't refresh the menu. Showing the last loaded items." : "Couldn't load the menu."}</p>
+            <button type="button" onClick={() => void loadMenuItems()} className="min-h-11 rounded-lg border border-amber-800 px-4 font-semibold">Retry</button>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredItems.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow overflow-hidden"
-              >
-                {/* Image */}
-                <div className="relative h-48 bg-gray-200">
-                  {item.imageUrl ? (
+        )}
+
+        {filteredItems.length ? (
+          <ul aria-label="Menu items" className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
+            {filteredItems.map(item => (
+              <li key={item.id} className="grid gap-2 p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  {item.imageUrl && (
                     <img
                       src={`${process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000'}${item.imageUrl}`}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
+                      alt=""
+                      loading="lazy"
+                      className="size-12 shrink-0 rounded-md object-cover"
                     />
-                  ) : (
-                    <div className="flex items-center justify-center h-full">
-                      <svg
-                        className="h-16 w-16 text-gray-400"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                    </div>
                   )}
-                  {/* Availability Badge */}
-                  <div className="absolute top-2 right-2">
-                    <button
-                      onClick={() => handleToggleAvailability(item.id)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                        item.isAvailable
-                          ? 'bg-green-100 text-green-800'
-                          : 'bg-red-100 text-red-800'
-                      }`}
-                    >
-                      {item.isAvailable ? 'Available' : 'Unavailable'}
-                    </button>
-                  </div>
-                  {/* Category Badge */}
-                  <div className="absolute top-2 left-2">
-                    <span className={`px-3 py-1 rounded-full text-xs font-semibold text-white ${getCategoryColor(item.category)}`}>
-                      {getCategoryLabel(item.category)}
-                    </span>
+                  <div className="min-w-0">
+                    <h2 className="break-words font-semibold text-gray-900">{item.name}</h2>
+                    <p className="text-sm text-gray-700">{getCategoryLabel(item.category)}{item.nameId && ` · ${item.nameId}`}</p>
+                    {item.description && <p className="line-clamp-1 text-sm text-gray-600">{item.description}</p>}
                   </div>
                 </div>
-
-                {/* Content */}
-                <div className="p-4">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-1">{item.name}</h3>
-                  {item.nameId && (
-                    <p className="text-sm text-gray-600 mb-2">{item.nameId}</p>
-                  )}
-                  {item.description && (
-                    <p className="text-sm text-gray-500 mb-3 line-clamp-2">{item.description}</p>
-                  )}
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl font-bold text-indigo-600">
-                      {formatCurrency(item.price ?? item.sizes?.[0]?.price ?? 0, currency)}
-                    </span>
-                    {item.stockQty !== null && item.stockQty !== undefined && (
-                      <span className="text-sm text-gray-600">
-                        Stock: {item.stockQty}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setEditingItem(item)}
-                      className="flex-1 px-3 py-2 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors text-sm font-medium"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => setDeleteConfirm(item.id)}
-                      className="flex-1 px-3 py-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors text-sm font-medium"
-                    >
-                      Delete
-                    </button>
-                  </div>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 sm:block">
+                  <p className="font-semibold tabular-nums text-gray-900">
+                    {formatCurrency(item.price ?? item.sizes?.[0]?.price ?? 0, currency)}
+                  </p>
+                  <p className="text-sm text-gray-700">{item.stockQty == null ? 'Stock not tracked' : `Stock: ${item.stockQty}`}</p>
                 </div>
-              </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => void handleToggleAvailability(item)} disabled={pendingItem !== null} aria-label={`Change availability for ${item.name}`} className={`min-h-11 rounded-lg px-3 text-sm font-semibold disabled:opacity-60 ${item.isAvailable ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
+                    {pendingItem === item.id && !deleteConfirm ? 'Updating…' : item.isAvailable ? 'Available' : 'Unavailable'}
+                  </button>
+                  <button type="button" onClick={event => { event.currentTarget.focus(); setEditingItem(item); }} aria-label={`Edit ${item.name}`} className="min-h-11 rounded-lg bg-brand-tint px-3 text-sm font-semibold text-brand-strong hover:bg-brand-soft">Edit</button>
+                  <button type="button" onClick={event => { event.currentTarget.focus(); setDeleteError(''); setDeleteConfirm(item); }} aria-label={`Delete ${item.name}`} disabled={pendingItem !== null} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">Delete</button>
+                </div>
+              </li>
             ))}
+          </ul>
+        ) : !menuError && (
+          <div className="rounded-lg bg-white p-8 text-center">
+            <h2 className="font-semibold text-gray-900">{menuItems.length ? 'No matching items' : 'No menu items yet'}</h2>
+            <p className="mt-1 text-sm text-gray-600">{menuItems.length ? 'Try another search or category.' : 'Use Add Item to create your first menu item.'}</p>
           </div>
         )}
       </main>
 
-      {/* Delete Confirmation Modal */}
       {deleteConfirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg p-6 max-w-sm w-full">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Delete Menu Item?</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Are you sure you want to delete this item? This action cannot be undone.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="flex-1 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDelete(deleteConfirm)}
-                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmAction
+          title="Delete menu item"
+          description={`Remove “${deleteConfirm.name}” from the menu? Customers and staff will no longer be able to order it.`}
+          confirmLabel="Delete item"
+          pendingLabel="Deleting…"
+          pending={pendingItem === deleteConfirm.id}
+          error={deleteError}
+          onConfirm={() => void handleDelete(deleteConfirm)}
+          onCancel={() => setDeleteConfirm(null)}
+        />
       )}
 
       {/* Add/Edit Modal */}
@@ -390,8 +325,8 @@ export default function MenuManagementPage() {
             setEditingItem(null);
           }}
           onSuccess={async () => {
-            await loadMenuItems();
-            await loadCategories();
+            setFeedback({ type: 'success', message: editingItem ? `${editingItem.name} was updated.` : 'Menu item created.' });
+            await Promise.all([loadMenuItems(false), loadCategories()]);
           }}
         />
       )}

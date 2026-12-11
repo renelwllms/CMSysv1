@@ -261,7 +261,7 @@ export default function EditOrderPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading order...</p>
         </div>
       </div>
@@ -282,7 +282,7 @@ export default function EditOrderPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Navigation */}
-      <nav className="bg-white shadow-sm border-b border-gray-200">
+      <nav className="brew-page-header">
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center space-x-4">
@@ -303,7 +303,7 @@ export default function EditOrderPage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="brew-content">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Menu Items - Left Side */}
           <div className="lg:col-span-2 space-y-6">
@@ -315,7 +315,7 @@ export default function EditOrderPage() {
                   onClick={() => setSelectedTable(null)}
                   className={`p-4 rounded-lg border-2 transition-all ${
                     !selectedTable
-                      ? 'border-indigo-500 bg-indigo-50'
+                      ? 'border-brand bg-brand-tint'
                       : 'border-gray-200 hover:border-gray-300'
                   }`}
                 >
@@ -330,7 +330,7 @@ export default function EditOrderPage() {
                     onClick={() => setSelectedTable(table)}
                     className={`p-4 rounded-lg border-2 transition-all ${
                       selectedTable?.id === table.id
-                        ? 'border-indigo-500 bg-indigo-50'
+                        ? 'border-brand bg-brand-tint'
                         : 'border-gray-200 hover:border-gray-300'
                     }`}
                   >
@@ -355,7 +355,7 @@ export default function EditOrderPage() {
                     onClick={() => setSelectedCategory(cat.value as MenuCategory | 'ALL')}
                     className={`px-4 py-2 rounded-lg whitespace-nowrap text-sm font-medium transition-colors ${
                       selectedCategory === cat.value
-                        ? 'bg-indigo-600 text-white'
+                        ? 'bg-brand text-white'
                         : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                   >
@@ -371,26 +371,26 @@ export default function EditOrderPage() {
                   placeholder="Search menu items..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent"
                 />
               </div>
 
               {/* Menu Items Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[500px] overflow-y-auto">
                 {filteredMenuItems.map((item) => (
-                  <div key={item.id} className="p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:shadow-md transition-all text-left">
+                  <div key={item.id} className="p-4 rounded-lg border border-gray-200 hover:border-brand hover:shadow-md transition-all text-left">
                     <div className="flex justify-between items-start mb-2">
                       <div className="flex-1">
                         <div className="font-medium text-gray-900">{item.name}</div>
                         <div className="text-sm text-gray-500 mt-1">{item.description}</div>
-                        <div className="text-sm font-semibold text-indigo-600 mt-2">
+                        <div className="text-sm font-semibold text-brand mt-2">
                           {item.sizes && item.sizes.length > 0
                             ? `${item.sizes[0].label}: ${formatCurrency(Number(item.sizes[0].price), currency)}`
                             : formatCurrency(Number(item.price), currency)}
                         </div>
                       </div>
                       {cart.find(cartItem => cartItem.menuItem.id === item.id) && (
-                        <span className="ml-2 px-2 py-1 bg-indigo-100 text-indigo-600 text-xs font-semibold rounded-full">
+                        <span className="ml-2 px-2 py-1 bg-brand-soft text-brand text-xs font-semibold rounded-full">
                           {cart
                             .filter(cartItem => cartItem.menuItem.id === item.id)
                             .reduce((sum, ci) => sum + ci.quantity, 0)}
@@ -403,7 +403,7 @@ export default function EditOrderPage() {
                           <button
                             key={size.label}
                             onClick={() => addToCart(item, size.label)}
-                            className="w-full mt-1 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg border border-indigo-200 transition-colors flex justify-between"
+                            className="w-full mt-1 px-4 py-2 bg-brand-tint hover:bg-brand-soft text-brand-strong rounded-lg border border-brand-soft transition-colors flex justify-between"
                           >
                             <span>{size.label}</span>
                             <span className="font-semibold">{formatCurrency(Number(size.price), currency)}</span>
@@ -413,7 +413,7 @@ export default function EditOrderPage() {
                     ) : (
                       <button
                         onClick={() => addToCart(item)}
-                        className="w-full mt-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                        className="w-full mt-2 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors"
                       >
                         Add to Order
                       </button>
@@ -487,7 +487,7 @@ export default function EditOrderPage() {
                         placeholder="Notes (optional)"
                         value={item.notes}
                         onChange={(e) => updateNotes(item.menuItem.id, e.target.value, item.sizeLabel)}
-                        className="w-full px-3 py-1 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-indigo-500"
+                        className="w-full px-3 py-1 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-brand"
                       />
 
                       <div className="text-right mt-2 font-semibold text-gray-900">
@@ -501,7 +501,7 @@ export default function EditOrderPage() {
               <div className="mt-4 pt-4 border-t border-gray-200">
                 <div className="flex justify-between items-center text-lg font-bold">
                   <span>Total</span>
-                  <span className="text-indigo-600">{formatCurrency(calculateTotal(), currency)}</span>
+                  <span className="text-brand">{formatCurrency(calculateTotal(), currency)}</span>
                 </div>
               </div>
             </div>
@@ -519,7 +519,7 @@ export default function EditOrderPage() {
                     type="text"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Customer name"
                     required
                   />
@@ -533,7 +533,7 @@ export default function EditOrderPage() {
                     type="tel"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Phone number"
                     required
                   />
@@ -547,7 +547,7 @@ export default function EditOrderPage() {
                     value={orderNotes}
                     onChange={(e) => setOrderNotes(e.target.value)}
                     rows={3}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Additional notes (optional)"
                   />
                 </div>
@@ -558,7 +558,7 @@ export default function EditOrderPage() {
             <button
               onClick={handleSubmit}
               disabled={submitting || cart.length === 0}
-              className="w-full py-3 px-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+              className="w-full py-3 px-4 bg-brand text-white rounded-lg font-semibold hover:bg-brand-strong disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
             >
               {submitting ? 'Updating...' : 'Update Order'}
             </button>
