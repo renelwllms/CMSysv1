@@ -9,7 +9,7 @@ import { WhatsAppMessageDirection, Prisma } from '@prisma/client';
 @Injectable()
 export class WhatsappService {
   private readonly logger = new Logger(WhatsappService.name);
-  private readonly apiVersion = process.env.WHATSAPP_API_VERSION || 'v20.0';
+  private readonly apiVersion = process.env.WHATSAPP_API_VERSION || 'v25.0';
 
   constructor(private readonly prisma: PrismaService) {}
 

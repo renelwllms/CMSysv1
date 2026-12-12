@@ -2,12 +2,18 @@ import {
   Body,
   Controller,
   Get,
+  Req,
+  HttpCode,
+  ForbiddenException,
+  ServiceUnavailableException,
   Post,
   Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { RawBodyRequest } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { WhatsappService } from './whatsapp.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -51,13 +57,26 @@ export class WhatsappController {
   ) {
     const settings = await this.whatsappService.getSettings();
     if (mode === 'subscribe' && token && token === settings.webhookVerifyToken) {
-      return res.status(200).send(challenge);
+      return res.status(200).type('text/plain').send(challenge);
     }
     return res.status(403).send('Forbidden');
   }
 
   @Post('webhooks/whatsapp')
-  async handleWebhook(@Body() body: any) {
+  @HttpCode(200)
+  async handleWebhook(@Req() req: RawBodyRequest<Request>, @Body() body: any) {
+    const secret = process.env.WHATSAPP_APP_SECRET;
+    if (!secret?.trim()) {
+      throw new ServiceUnavailableException('WhatsApp webhook is not configured');
+    }
+    const signature = req.get('x-hub-signature-256');
+    if (!req.rawBody || !signature || !/^sha256=[a-f0-9]{64}$/i.test(signature)) {
+      throw new ForbiddenException();
+    }
+    const expected = createHmac('sha256', secret).update(req.rawBody).digest();
+    if (!timingSafeEqual(expected, Buffer.from(signature.slice(7), 'hex'))) {
+      throw new ForbiddenException();
+    }
     await this.whatsappService.logInboundWebhook(body);
     return { received: true };
   }
