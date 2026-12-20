@@ -6,6 +6,9 @@ import { UpdateTableDto } from './dto/update-table.dto';
 import * as QRCode from 'qrcode';
 import * as fs from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import jsQR from 'jsqr';
 
 @Injectable()
 export class TablesService {
@@ -15,10 +18,11 @@ export class TablesService {
     private prisma: PrismaService,
     private configService: ConfigService,
   ) {
-    this.frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+    this.frontendUrl = this.configService.get<string>('TABLE_ORDER_BASE_URL') || this.configService.get<string>('FRONTEND_URL') ||
+      (process.env.NODE_ENV === 'production' ? 'https://cms.edgepoint.co.nz' : 'http://localhost:3000');
   }
 
-  async create(createTableDto: CreateTableDto, req?: any) {
+  async create(createTableDto: CreateTableDto) {
     // Check if table number already exists
     const existing = await this.prisma.table.findFirst({
       where: { tableNumber: createTableDto.tableNumber },
@@ -34,7 +38,7 @@ export class TablesService {
     });
 
     // Generate QR code
-    await this.generateQRCode(table.id, table.tableNumber, req);
+    await this.generateQRCode(table.id);
 
     return this.findOne(table.id);
   }
@@ -67,7 +71,7 @@ export class TablesService {
     return table;
   }
 
-  async update(id: string, updateTableDto: UpdateTableDto, req?: any) {
+  async update(id: string, updateTableDto: UpdateTableDto) {
     await this.findOne(id);
 
     const updated = await this.prisma.table.update({
@@ -77,7 +81,7 @@ export class TablesService {
 
     // Regenerate QR code if table number changed
     if (updateTableDto.tableNumber) {
-      await this.generateQRCode(updated.id, updated.tableNumber, req);
+      await this.generateQRCode(updated.id);
     }
 
     return this.findOne(id);
@@ -86,86 +90,75 @@ export class TablesService {
   async remove(id: string) {
     await this.findOne(id);
 
-    // Delete QR code file
-    const table = await this.prisma.table.findUnique({ where: { id } });
-    if (table?.qrCode) {
-      this.deleteQRCodeFile(table.qrCode);
-    }
-
-    return this.prisma.table.delete({ where: { id } });
+    const table = await this.prisma.table.delete({ where: { id } });
+    this.deleteQRCodeFile(table.qrCode);
+    return table;
   }
 
-  async generateQRCode(tableId: string, tableNumber: string, req?: any) {
-    const frontendUrl = this.resolveFrontendUrl(req);
-    const orderUrl = `${frontendUrl}/order?table=${tableId}`;
-    const qrCodeFileName = `table-${tableNumber}-${Date.now()}.png`;
-    const qrCodePath = path.join(process.cwd(), 'uploads', 'qr-codes', qrCodeFileName);
+  private orderUrl(tableId: string) {
+    const url = new URL('/order', this.frontendUrl);
+    url.searchParams.set('table', tableId);
+    return url.toString();
+  }
 
+  private async writeVerifiedCode(tableId: string) {
+    const orderUrl = this.orderUrl(tableId);
+    const png = await QRCode.toBuffer(orderUrl, { width: 400, margin: 4, errorCorrectionLevel: 'M' });
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const decoded = jsQR(new Uint8ClampedArray(data), info.width, info.height);
+    if (decoded?.data !== orderUrl) throw new Error('Table QR verification failed');
+    const qrCode = `/uploads/qr-codes/table-${randomUUID()}.png`;
+    const file = path.join(process.cwd(), qrCode);
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    await fs.promises.writeFile(file, png, { flag: 'wx' });
+    return { qrCode, orderUrl, png };
+  }
+
+  async regenerateAll() {
+    const tables = await this.prisma.table.findMany({ where: { isActive: true }, orderBy: { tableNumber: 'asc' } });
+    const codes: Awaited<ReturnType<TablesService['writeVerifiedCode']>>[] = [];
     try {
-      // Ensure directory exists
-      const qrDir = path.join(process.cwd(), 'uploads', 'qr-codes');
-      if (!fs.existsSync(qrDir)) {
-        fs.mkdirSync(qrDir, { recursive: true });
-      }
-
-      // Generate QR code
-      await QRCode.toFile(qrCodePath, orderUrl, {
-        width: 400,
-        margin: 2,
-        color: {
-          dark: '#000000',
-          light: '#FFFFFF',
-        },
-      });
-
-      const qrCodeUrl = `/uploads/qr-codes/${qrCodeFileName}`;
-
-      // Update table with QR code path
-      await this.prisma.table.update({
-        where: { id: tableId },
-        data: { qrCode: qrCodeUrl },
-      });
-
-      return qrCodeUrl;
+      for (const table of tables) codes.push(await this.writeVerifiedCode(table.id));
+      await this.prisma.$transaction(tables.map((table, index) => this.prisma.table.update({
+        where: { id: table.id, qrCode: table.qrCode, isActive: true, tableNumber: table.tableNumber },
+        data: { qrCode: codes[index].qrCode },
+      })));
     } catch (error) {
-      console.error('Error generating QR code:', error);
+      for (const code of codes) this.deleteQRCodeFile(code.qrCode);
       throw error;
     }
+    tables.forEach(table => this.deleteQRCodeFile(table.qrCode));
+    return tables.map((table, index) => ({
+      tableNumber: table.tableNumber,
+      orderUrl: codes[index].orderUrl,
+      image: `data:image/png;base64,${codes[index].png.toString('base64')}`,
+    }));
   }
 
-  async regenerateQRCode(id: string, req?: any) {
+  async generateQRCode(id: string) {
     const table = await this.findOne(id);
-
-    // Delete old QR code
-    if (table.qrCode) {
-      this.deleteQRCodeFile(table.qrCode);
+    const code = await this.writeVerifiedCode(id);
+    try {
+      await this.prisma.table.update({ where: { id, qrCode: table.qrCode }, data: { qrCode: code.qrCode } });
+    } catch (error) {
+      this.deleteQRCodeFile(code.qrCode);
+      throw error;
     }
+    this.deleteQRCodeFile(table.qrCode);
+    return code.qrCode;
+  }
 
-    // Generate new QR code
-    await this.generateQRCode(table.id, table.tableNumber, req);
-
+  async regenerateQRCode(id: string) {
+    await this.generateQRCode(id);
     return this.findOne(id);
   }
 
   async getQRCodeData(id: string) {
     const table = await this.findOne(id);
-
-    if (!table.qrCode) {
+    if (!table.qrCode || !fs.existsSync(path.join(process.cwd(), table.qrCode))) {
       throw new NotFoundException('QR code not found for this table');
     }
-
-    const qrCodePath = path.join(process.cwd(), table.qrCode);
-
-    if (!fs.existsSync(qrCodePath)) {
-      throw new NotFoundException('QR code file not found');
-    }
-
-    const frontendUrl = this.resolveFrontendUrl();
-    return {
-      tableNumber: table.tableNumber,
-      qrCodeUrl: table.qrCode,
-      orderUrl: `${frontendUrl}/order?table=${table.id}`,
-    };
+    return { tableNumber: table.tableNumber, qrCodeUrl: table.qrCode, orderUrl: this.orderUrl(id) };
   }
 
   async toggleActive(id: string) {
@@ -177,7 +170,8 @@ export class TablesService {
     });
   }
 
-  private deleteQRCodeFile(qrCodeUrl: string) {
+  private deleteQRCodeFile(qrCodeUrl: string | null) {
+    if (!qrCodeUrl || !/^\/uploads\/qr-codes\/[^/\\]+\.png$/.test(qrCodeUrl)) return;
     try {
       const filePath = path.join(process.cwd(), qrCodeUrl);
       if (fs.existsSync(filePath)) {
@@ -188,24 +182,4 @@ export class TablesService {
     }
   }
 
-  private resolveFrontendUrl(req?: any) {
-    const origin = req?.headers?.origin;
-    if (origin) {
-      return origin.replace(/\/$/, '');
-    }
-
-    const forwardedHost = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
-    const forwardedProto = req?.headers?.['x-forwarded-proto'] || req?.protocol;
-    if (forwardedHost) {
-      const proto = typeof forwardedProto === 'string'
-        ? forwardedProto.split(',')[0].trim()
-        : 'http';
-      const host = typeof forwardedHost === 'string'
-        ? forwardedHost.split(',')[0].trim()
-        : forwardedHost;
-      return `${proto || 'http'}://${host}`;
-    }
-
-    return this.frontendUrl;
-  }
 }

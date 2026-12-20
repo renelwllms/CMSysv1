@@ -104,10 +104,10 @@ npm install
 # Generate Prisma Client
 npx prisma generate
 
-# Run migrations
-npx prisma migrate dev --name init
+# Initialize a fresh development database
+npx prisma db push
 
-# Seed database (optional - creates default admin user)
+# Seed sample menu and tables (optional)
 npm run seed
 
 # Start backend server
@@ -134,14 +134,9 @@ npm run dev
 
 Frontend will run on `http://localhost:3000`
 
-## Default Admin Credentials
+## Staff access
 
-After running the seed script:
-
-- **Email:** admin@cafe.com
-- **Password:** Admin123!
-
-**⚠️ Change these credentials immediately in production!**
+Create a named administrator and configure authenticator sign-in before going live. See [Live café rollout](LIVE_CAFE_ROLLOUT.md).
 
 ## API Documentation
 

@@ -15,36 +15,14 @@ http://localhost:4000/api
 
 ## 1. Authentication
 
-### Login
-```http
-POST http://localhost:4000/api/auth/login
-Content-Type: application/json
+### Staff sign-in
 
-{
-  "email": "admin@cafe.com",
-  "password": "Admin123!"
-}
-```
-
-**Response:**
-```json
-{
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": {
-    "id": "uuid",
-    "email": "admin@cafe.com",
-    "fullName": "Admin User",
-    "role": "ADMIN"
-  }
-}
-```
-
-**Save the `accessToken` for authenticated requests!**
+Use a named account and retain the API cookies between requests. Submit the staff email and password to `POST /auth/login`. A first sign-in returns an authenticator setup challenge. After scanning the setup QR in an authenticator app, submit `{"code":"<six-digit code>","remember":false}` to `POST /auth/verify`. Keep the returned session cookies for protected endpoints. Use a fresh code at `POST /auth/factor/fresh` for staff security or backup operations.
 
 ### Get Current User
 ```http
 GET http://localhost:4000/api/auth/me
-Authorization: Bearer YOUR_ACCESS_TOKEN
+Cookie: accessToken=YOUR_SESSION_COOKIE
 ```
 
 ### Register New User (Admin Only)
@@ -54,8 +32,8 @@ Authorization: Bearer YOUR_ACCESS_TOKEN
 Content-Type: application/json
 
 {
-  "email": "newstaff@cafe.com",
-  "password": "Password123!",
+  "email": "newstaff@example.invalid",
+  "password": "YOUR_PRIVATE_INITIAL_PASSWORD",
   "fullName": "New Staff Member",
   "role": "STAFF"
 }

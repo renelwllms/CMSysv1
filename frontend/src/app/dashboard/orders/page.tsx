@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import { isAxiosError } from 'axios';
 import { ordersService, type OrderPaymentMethod } from '@/services/orders.service';
-import { OrderPaymentControl } from '@/components/OrderPaymentControl';
+import { CashSummary, OrderPaymentControl } from '@/components/OrderPaymentControl';
 import { ModalDialog } from '@/components/ModalDialog';
 import { OrderQueueFeedback } from '@/components/OrderQueueFeedback';
 import { useOrderQueue } from '@/hooks/useOrderQueue';
@@ -16,12 +16,12 @@ import { tenantHeaders } from '@/lib/tenant';
 const fetchOrders = (signal: AbortSignal) => ordersService.getAll(undefined, undefined, signal);
 
 function canRecordPayment(order: Order) {
-  return order.paymentStatus !== PaymentStatus.PAID &&
+  return !order.checkoutMethod && order.paymentStatus !== PaymentStatus.PAID &&
     ![OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.PENDING_APPROVAL].includes(order.status);
 }
 
 function canEditOrder(order: Order) {
-  return ![OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.COOKING].includes(order.status) &&
+  return !order.checkoutMethod && ![OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.COOKING].includes(order.status) &&
     ![PaymentStatus.PAID, PaymentStatus.PARTIAL].includes(order.paymentStatus);
 }
 
@@ -126,7 +126,7 @@ function OrdersManagementPageContent() {
       filtered = filtered.filter(order =>
         order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
         order.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.customerPhone.includes(searchTerm)
+        order.customerPhone?.includes(searchTerm)
       );
     }
 
@@ -148,11 +148,11 @@ function OrdersManagementPageContent() {
     }
   };
 
-  const handleMarkAsPaid = async (orderId: string, paymentMethod: OrderPaymentMethod) => {
+  const handleMarkAsPaid = async (orderId: string, paymentMethod: OrderPaymentMethod, cashTendered?: number) => {
     setRecordingPayment(true);
     setPaymentError(null);
     try {
-      await ordersService.markAsPaid(orderId, paymentMethod);
+      await ordersService.markAsPaid(orderId, paymentMethod, cashTendered);
       await loadOrders();
       if (selectedOrder?.id === orderId) {
         const updated = await ordersService.getById(orderId);
@@ -219,7 +219,7 @@ function OrdersManagementPageContent() {
       {order.status === OrderStatus.PENDING_APPROVAL && (
         <>
           <button type="button" onClick={() => handleApproveOrder(order.id)} className={`${rowAction} text-brand-strong hover:bg-brand-tint`}>Approve</button>
-          <button type="button" onClick={() => handleRejectOrder(order.id)} className={`${rowAction} text-red-700 hover:bg-red-50`}>Reject</button>
+          <button type="button" disabled={order.paymentStatus === PaymentStatus.PAID} onClick={() => handleRejectOrder(order.id)} className={`${rowAction} text-red-700 hover:bg-red-50`}>Reject</button>
         </>
       )}
       {canEditOrder(order) && (
@@ -230,6 +230,9 @@ function OrdersManagementPageContent() {
 
   const getStatusColor = (status: OrderStatus) => {
     const colors = {
+      [OrderStatus.AWAITING_PAYMENT]: 'bg-status-warning text-status-warning-ink',
+      [OrderStatus.EXPIRED]: 'bg-red-100 text-red-800',
+      [OrderStatus.READY]: 'bg-brand-soft text-brand-strong',
       [OrderStatus.PENDING]: 'bg-gray-100 text-gray-800',
       [OrderStatus.PAID]: 'bg-brand-soft text-brand-strong',
       [OrderStatus.PENDING_APPROVAL]: 'bg-status-warning text-status-warning-ink',
@@ -405,7 +408,7 @@ function OrdersManagementPageContent() {
               {filteredOrders.map(order => (
                 <li key={order.id} className="rounded-lg border border-gray-200 bg-white p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <h2 className="break-all font-semibold text-gray-900">{order.orderNumber}</h2>
+                    <h2 className="break-all font-semibold text-gray-900">{order.orderNumber} · {order.source === 'QR' ? 'QR' : 'Cashier'}</h2>
                     <p className="font-semibold tabular-nums text-gray-900">{formatCurrency(order.totalAmount, currency)}</p>
                   </div>
                   <p className="mt-1 break-words text-sm text-gray-700">
@@ -456,7 +459,7 @@ function OrdersManagementPageContent() {
                   {filteredOrders.map((order) => (
                     <tr key={order.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-medium text-gray-900">{order.orderNumber}</div>
+                        <div className="text-sm font-medium text-gray-900">{order.orderNumber} · {order.source === 'QR' ? 'QR' : 'Cashier'}</div>
                         <div className="text-xs text-gray-500">
                           {new Date(order.createdAt).toLocaleString()}
                         </div>
@@ -530,7 +533,7 @@ function OrdersManagementPageContent() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <div className="text-sm text-gray-600">Order Number</div>
-                <div className="font-semibold">{selectedOrder.orderNumber}</div>
+                <div className="font-semibold">{selectedOrder.orderNumber} · {selectedOrder.source === 'QR' ? 'QR' : 'Cashier'}</div>
               </div>
               <div>
                 <div className="text-sm text-gray-600">Date</div>
@@ -602,7 +605,7 @@ function OrdersManagementPageContent() {
                   Approve Order
                 </button>
                 <button
-                  onClick={() => handleRejectOrder(selectedOrder.id)}
+                  disabled={selectedOrder.paymentStatus === PaymentStatus.PAID} onClick={() => handleRejectOrder(selectedOrder.id)}
                   className="px-4 py-3 bg-status-danger text-white rounded-lg hover:brightness-95 transition-colors font-medium"
                 >
                   Reject Order
@@ -610,7 +613,11 @@ function OrdersManagementPageContent() {
               </div>
             )}
 
-            <div>
+            {selectedOrder.checkoutMethod ? (
+              <button type="button" className="brew-button" onClick={() => router.push('/dashboard/payments?order=' + encodeURIComponent(selectedOrder.orderNumber))}>
+                Open in QR Payments
+              </button>
+            ) : <div>
               <label htmlFor="order-details-status" className="block text-sm font-medium text-gray-700 mb-2">Update Order Status</label>
               <select
                 id="order-details-status"
@@ -628,12 +635,15 @@ function OrdersManagementPageContent() {
                 <option value={OrderStatus.COMPLETED}>Completed</option>
                 <option value={OrderStatus.CANCELLED}>Cancelled</option>
               </select>
-            </div>
+            </div>}
 
+            <CashSummary order={selectedOrder} currency={currency} />
             {canRecordPayment(selectedOrder) && (
               <OrderPaymentControl
                 key={selectedOrder.id}
-                onPay={(method) => handleMarkAsPaid(selectedOrder.id, method)}
+                order={selectedOrder}
+                currency={currency}
+                onPay={(method, tender) => handleMarkAsPaid(selectedOrder.id, method, tender)}
                 disabled={recordingPayment}
                 buttonClassName="min-h-11 w-full rounded-lg bg-[var(--accent)] px-4 py-3 font-semibold text-white hover:bg-[var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
               >

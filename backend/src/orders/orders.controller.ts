@@ -12,8 +12,8 @@ import {
   Res,
   ForbiddenException,
 } from '@nestjs/common';
-import { OrdersService } from './orders.service';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { OrdersService, kitchenView } from './orders.service';
+import { CreateOrderDto, CreateWalkInDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatusLookupDto } from './dto/order-status-lookup.dto';
@@ -46,14 +46,25 @@ export class OrdersController {
     return this.ordersService.create(createOrderDto, user?.id);
   }
 
+  @Post('pos/walk-in')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
+  createWalkIn(@Body() dto: CreateWalkInDto, @CurrentUser() user: { id: string }) {
+    return this.ordersService.create(dto, user.id);
+  }
+
   // Public endpoint - get order by order number
   @Get('number/:orderNumber')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
   findByOrderNumber(@Param('orderNumber') orderNumber: string) {
     return this.ordersService.findByOrderNumber(orderNumber);
   }
 
   // Public endpoint - get orders by phone
   @Get('customer/:phone')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
   getOrdersByPhone(@Param('phone') phone: string) {
     return this.ordersService.getOrdersByCustomerPhone(phone);
   }
@@ -162,8 +173,9 @@ export class OrdersController {
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF, UserRole.KITCHEN)
-  findOne(@Param('id') id: string) {
-    return this.ordersService.findOne(id);
+  async findOne(@Param('id') id: string, @CurrentUser() user: { role: UserRole }) {
+    const order = await this.ordersService.findOne(id);
+    return user.role === UserRole.KITCHEN ? kitchenView(order) : order;
   }
 
   // Staff/Admin - update order details
@@ -185,10 +197,12 @@ export class OrdersController {
   ) {
     if (user.role === UserRole.KITCHEN &&
       updateOrderStatusDto.status !== OrderStatus.COOKING &&
+      updateOrderStatusDto.status !== OrderStatus.READY &&
       updateOrderStatusDto.status !== OrderStatus.COMPLETED) {
       throw new ForbiddenException('Kitchen users can only start or complete preparation');
     }
-    return this.ordersService.updateStatus(id, updateOrderStatusDto, user.id);
+    return Promise.resolve(this.ordersService.updateStatus(id, updateOrderStatusDto, user.id))
+      .then(order => order && user.role === UserRole.KITCHEN ? kitchenView(order) : order);
   }
 
   // Staff/Admin - mark order as paid
@@ -196,7 +210,7 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
   markAsPaid(@Param('id') id: string, @CurrentUser() user: any, @Body() dto: MarkOrderPaidDto) {
-    return this.ordersService.markAsPaid(id, user.id, dto.paymentMethod);
+    return this.ordersService.markAsPaid(id, user.id, dto.paymentMethod, dto.cashTendered);
   }
 
   // Staff/Admin - cancel order

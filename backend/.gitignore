@@ -39,4 +39,8 @@ lerna-debug.log*
 !/uploads/.gitkeep
 
 # Prisma
-prisma/migrations
+prisma/migrations/*
+!prisma/migrations/20261212010000_live_cafe/
+!prisma/migrations/20261212090000_whatsapp_inbox/
+!prisma/migrations/20261212170000_qr_checkout/
+!prisma/migrations/20261218010000_order_flow/

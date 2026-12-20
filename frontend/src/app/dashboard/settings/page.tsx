@@ -7,6 +7,13 @@ import { menuService } from '@/services/menu.service';
 import { MenuItem } from '@/types';
 import { tenantHeaders } from '@/lib/tenant';
 import { ActionFeedback, type ActionMessage } from '@/components/ActionFeedback';
+import { SystemLogs } from '@/components/SystemLogs';
+import { CheckoutSettings } from '@/components/CheckoutSettings';
+import { WhatsAppTestPhone } from '@/components/WhatsAppTestPhone';
+import { KitchenSettings } from '@/components/KitchenSettings';
+import { StaffAccountSettings } from '@/components/StaffAccountSettings';
+import { FreshAuthenticator, requestError } from '@/components/AccountSecurity';
+import api from '@/lib/axios';
 import { ConfirmAction } from '@/components/ConfirmAction';
 
 interface Settings {
@@ -58,7 +65,7 @@ interface WhatsAppSettings {
 export default function SettingsPage() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'business' | 'orders' | 'system' | 'users' | 'staff'>('business');
+  const [activeTab, setActiveTab] = useState<'business' | 'orders' | 'system' | 'logs' | 'users' | 'staff'>('business');
   const [settings, setSettings] = useState<Settings>({
     businessName: 'My Cafe',
     businessAddress: '123 Main Street, City',
@@ -105,10 +112,11 @@ export default function SettingsPage() {
     defaultCountryCode: '',
   });
   const [whatsappStatus, setWhatsappStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [whatsappDiagnosticsRevision, setWhatsappDiagnosticsRevision] = useState(0);
   const [isSavingWhatsapp, setIsSavingWhatsapp] = useState(false);
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testPhone, setTestPhone] = useState('');
-  const [testMessage, setTestMessage] = useState('Test message from Della Cafe WhatsApp integration.');
+  const [testMessage, setTestMessage] = useState('Test message from BrewPoint.');
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [backupStatus, setBackupStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -189,6 +197,7 @@ export default function SettingsPage() {
             businessName: data.businessName || settings.businessName,
             businessNameId: data.businessNameId,
             businessAddress: data.businessAddress || settings.businessAddress,
+            businessWhatsApp: data.businessWhatsApp,
             businessPhone: data.businessPhone || settings.businessPhone,
             businessEmail: data.businessEmail || settings.businessEmail,
             logoUrl: data.logoUrl,
@@ -251,22 +260,12 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    const fetchWhatsappSettings = async () => {
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-        const response = await fetch(`${apiUrl}/admin/whatsapp-settings`, {
-          method: 'GET',
-          credentials: 'include',
-          headers: {
-            ...tenantHeaders(),
-            'Content-Type': 'application/json',
-          },
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          setWhatsappSettings((prev) => ({
-            ...prev,
+    if (user?.role !== 'ADMIN') return;
+    const request = new AbortController();
+    api.get('/admin/whatsapp-settings', { signal: request.signal })
+      .then(({ data }) => {
+        if (!request.signal.aborted) {
+          setWhatsappSettings({
             enabled: data.enabled ?? false,
             phoneNumberId: data.phoneNumberId || '',
             businessAccountId: data.businessAccountId || '',
@@ -274,17 +273,16 @@ export default function SettingsPage() {
             defaultCountryCode: data.defaultCountryCode || '',
             accessTokenMasked: data.accessTokenMasked || null,
             accessToken: '',
-          }));
-        } else if (response.status !== 404) {
-          console.error('Failed to fetch WhatsApp settings', response.status);
+          });
         }
-      } catch (error) {
-        console.error('Failed to fetch WhatsApp settings:', error);
-      }
-    };
-
-    fetchWhatsappSettings();
-  }, []);
+      })
+      .catch(error => {
+        if (!request.signal.aborted) {
+          setWhatsappStatus({ type: 'error', message: requestError(error, 'Could not load WhatsApp settings.') });
+        }
+      });
+    return () => request.abort();
+  }, [user?.role]);
 
   const handleSave = async () => {
     if (isSavingSettings) return;
@@ -503,84 +501,47 @@ export default function SettingsPage() {
     setWhatsappStatus(null);
     setIsSavingWhatsapp(true);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-      const payload: Record<string, any> = {
+      const { data } = await api.post('/admin/whatsapp-settings', {
         enabled: whatsappSettings.enabled,
         phoneNumberId: whatsappSettings.phoneNumberId || undefined,
         businessAccountId: whatsappSettings.businessAccountId || undefined,
         webhookVerifyToken: whatsappSettings.webhookVerifyToken || undefined,
         defaultCountryCode: whatsappSettings.defaultCountryCode || undefined,
-      };
-      if (whatsappSettings.accessToken) {
-        payload.accessToken = whatsappSettings.accessToken;
-      }
-      const response = await fetch(`${apiUrl}/admin/whatsapp-settings`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          ...tenantHeaders(),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
+        accessToken: whatsappSettings.accessToken || undefined,
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setWhatsappSettings((prev) => ({
-          ...prev,
-          enabled: data.enabled ?? prev.enabled,
-          phoneNumberId: data.phoneNumberId || '',
-          businessAccountId: data.businessAccountId || '',
-          webhookVerifyToken: data.webhookVerifyToken || '',
-          defaultCountryCode: data.defaultCountryCode || '',
-          accessTokenMasked: data.accessTokenMasked || null,
-          accessToken: '',
-        }));
-        setWhatsappStatus({ type: 'success', message: 'WhatsApp settings saved successfully.' });
-      } else {
-        const errorData = await response.json().catch(() => ({ message: 'Failed to save WhatsApp settings.' }));
-        setWhatsappStatus({ type: 'error', message: errorData.message || 'Failed to save WhatsApp settings.' });
-      }
+      setWhatsappSettings({
+        enabled: data.enabled ?? false,
+        phoneNumberId: data.phoneNumberId || '',
+        businessAccountId: data.businessAccountId || '',
+        webhookVerifyToken: data.webhookVerifyToken || '',
+        defaultCountryCode: data.defaultCountryCode || '',
+        accessTokenMasked: data.accessTokenMasked || null,
+        accessToken: '',
+      });
+      setWhatsappStatus({ type: 'success', message: 'WhatsApp settings saved successfully.' });
+      setWhatsappDiagnosticsRevision(revision => revision + 1);
     } catch (error) {
-      console.error('Failed to save WhatsApp settings', error);
-      setWhatsappStatus({ type: 'error', message: 'Failed to save WhatsApp settings.' });
+      setWhatsappStatus({ type: 'error', message: requestError(error, 'Failed to save WhatsApp settings.') });
     } finally {
       setIsSavingWhatsapp(false);
     }
   };
 
   const handleSendTestMessage = async () => {
-    if (!testPhone) {
+    if (!testPhone.trim()) {
       setWhatsappStatus({ type: 'error', message: 'Enter a phone number for the test message.' });
       return;
     }
     setWhatsappStatus(null);
     setIsSendingTest(true);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-      const response = await fetch(`${apiUrl}/admin/whatsapp-settings/test`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          ...tenantHeaders(),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          testPhone,
-          message: testMessage || undefined,
-        }),
-      });
-      if (response.ok) {
-        setWhatsappStatus({ type: 'success', message: 'Test message sent successfully.' });
-      } else {
-        const errorData = await response.json().catch(() => ({ message: 'Failed to send test message.' }));
-        setWhatsappStatus({ type: 'error', message: errorData.message || 'Failed to send test message.' });
-      }
+      await api.post('/admin/whatsapp-settings/test', { testPhone: testPhone.trim(), message: testMessage || undefined });
+      setWhatsappStatus({ type: 'success', message: 'Meta accepted the test message. Check the recipient’s WhatsApp for delivery.' });
     } catch (error) {
-      console.error('Failed to send test WhatsApp message', error);
-      setWhatsappStatus({ type: 'error', message: 'Failed to send test message.' });
+      setWhatsappStatus({ type: 'error', message: requestError(error, 'Failed to send test message.') });
     } finally {
       setIsSendingTest(false);
+      setWhatsappDiagnosticsRevision(revision => revision + 1);
     }
   };
 
@@ -789,6 +750,7 @@ export default function SettingsPage() {
                 <option value="business">Business Info</option>
                 <option value="orders">Order Settings</option>
                 <option value="system">System</option>
+                <option value="logs">Logs</option>
               </>
             )}
             <option value="staff">Staff &amp; Rostering</option>
@@ -849,6 +811,13 @@ export default function SettingsPage() {
                   </div>
                 </button>
               </>
+            )}
+            {user.role === 'ADMIN' && (
+              <button type="button" onClick={() => setActiveTab('logs')} aria-pressed={activeTab === 'logs'}
+                className={`border-b-2 px-1 pb-4 text-sm font-medium ${activeTab === 'logs'
+                  ? 'border-brand text-brand' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>
+                Logs
+              </button>
             )}
             {(user.role === 'ADMIN' || user.role === 'MANAGER') && (
               <button
@@ -1250,19 +1219,10 @@ export default function SettingsPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Test Phone Number
-                    </label>
-                    <input
-                      type="tel"
-                      value={testPhone}
-                      onChange={(e) => setTestPhone(e.target.value)}
-                      disabled={!whatsappSettings.enabled}
-                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
-                      placeholder="+628123456789"
-                    />
-                  </div>
+                  <WhatsAppTestPhone key={user.id} adminId={user.id}
+                    businessNumbers={[settings.businessWhatsApp, settings.businessPhone]}
+                    value={testPhone} onChange={setTestPhone}
+                    disabled={!whatsappSettings.enabled || isSendingTest} />
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Message
@@ -1286,6 +1246,7 @@ export default function SettingsPage() {
                   </button>
                 </div>
               </div>
+              {user.role === 'ADMIN' && <button type="button" className="brew-rail-link mt-4" onClick={() => setActiveTab('logs')}>View WhatsApp activity in Logs</button>}
             </div>
           </div>
         )}
@@ -1293,8 +1254,10 @@ export default function SettingsPage() {
         {/* Order Settings Tab */}
         {activeTab === 'orders' && (
           <div className="space-y-6">
+            {user.role === 'ADMIN' && <CheckoutSettings /> }
             <div className="bg-white rounded-lg shadow-sm p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-6">Order Approval Flow</h2>
+              <h2 className="text-lg font-semibold text-gray-900 mb-6">Legacy Order Approval Flow</h2>
+              <p className="mb-4 text-sm">QR checkout uses payment confirmation to release standard orders to the kitchen.</p>
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -1461,6 +1424,7 @@ export default function SettingsPage() {
         {/* System Tab */}
         {activeTab === 'system' && (
           <div className="space-y-6">
+            {user.role === 'ADMIN' && <KitchenSettings />}
             <div className="bg-white rounded-lg shadow-sm p-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-6">System Information</h2>
               <div className="space-y-4">
@@ -1497,9 +1461,10 @@ export default function SettingsPage() {
             <div className="bg-white rounded-lg shadow-sm p-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-3">Backup & Restore</h2>
               <p className="text-sm text-gray-600">
-                Download a full backup (business info, menu data, images, orders, and users) and restore it on a new PC.
+                Download and restore business settings, menu data, images, and orders. Staff accounts are managed separately.
               </p>
 
+              {user.role === 'ADMIN' && <div className="mt-4"><FreshAuthenticator /></div>}
               {backupStatus && <div className="mt-4"><ActionFeedback feedback={backupStatus} /></div>}
 
               {backupWarning && (
@@ -1684,26 +1649,9 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* User Management Tab */}
-        {activeTab === 'users' && user.role === 'ADMIN' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-lg shadow-sm p-6">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-lg font-semibold text-gray-900">User Management</h2>
-                <button className="px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors">
-                  Add New User
-                </button>
-              </div>
-              <div className="text-center py-12 text-gray-500">
-                <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-                <p className="mt-4">User management interface coming soon</p>
-                <p className="text-sm mt-2">This feature will allow you to manage staff accounts</p>
-              </div>
-            </div>
-          </div>
-        )}
+        {activeTab === 'logs' && user.role === 'ADMIN' && <SystemLogs whatsappRevision={whatsappDiagnosticsRevision} />}
+        {activeTab === 'users' && user.role === 'ADMIN' && <StaffAccountSettings currentId={user.id} />}
+
       </main>
       {backupFile && (
         <ConfirmAction

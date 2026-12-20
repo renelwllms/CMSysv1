@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'brewpoint-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const CORE_ASSETS = [
   '/',
   '/offline.html',
@@ -86,7 +86,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/api')) {
+  if (url.pathname.startsWith('/api') || url.pathname === '/.well-known/assetlinks.json') {
     return;
   }
 
@@ -100,7 +100,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    const registerPage = /^\/(?:pos|dashboard|login)(?:\/|$)/.test(url.pathname);
+    const registerPage = /^\/(?:pos|dashboard|login|account-security)(?:\/|$)/.test(url.pathname);
     if (registerPage) {
       event.respondWith(fetch(request).catch(() => caches.match('/offline.html')));
       return;

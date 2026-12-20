@@ -1,4 +1,4 @@
-import { IsEnum } from 'class-validator';
+import { IsEnum, IsNumber, Max, Min, ValidateIf } from 'class-validator';
 
 export enum OrderPaymentMethod {
   CASH = 'CASH',
@@ -9,4 +9,10 @@ export enum OrderPaymentMethod {
 export class MarkOrderPaidDto {
   @IsEnum(OrderPaymentMethod)
   paymentMethod: OrderPaymentMethod;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99_999_999.99)
+  cashTendered?: number;
 }

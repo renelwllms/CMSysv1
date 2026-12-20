@@ -48,6 +48,7 @@ export default function EditOrderPage() {
   // Customer info
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [phoneRequired, setPhoneRequired] = useState(false);
   const [orderNotes, setOrderNotes] = useState('');
 
   // Loading states
@@ -96,7 +97,8 @@ export default function EditOrderPage() {
       const orderData = await ordersService.getById(orderId);
       setOrder(orderData);
       setCustomerName(orderData.customerName);
-      setCustomerPhone(orderData.customerPhone);
+      setCustomerPhone(orderData.customerPhone ?? '');
+      setPhoneRequired(Boolean(orderData.customerPhone));
       setOrderNotes(orderData.notes || '');
 
       // Convert order items to cart items
@@ -225,7 +227,7 @@ export default function EditOrderPage() {
       return;
     }
 
-    if (!customerPhone.trim()) {
+    if (phoneRequired && !customerPhone.trim()) {
       alert('Please enter customer phone');
       return;
     }
@@ -235,7 +237,7 @@ export default function EditOrderPage() {
 
       const updateData = {
         customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
+        customerPhone: customerPhone.trim() || undefined,
         notes: orderNotes.trim() || undefined,
         tableId: selectedTable?.id,
         items: cart.map(item => ({
@@ -527,7 +529,7 @@ export default function EditOrderPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Phone <span className="text-red-500">*</span>
+                    Phone {phoneRequired ? <span className="text-red-500">*</span> : <span className="font-normal">(optional)</span>}
                   </label>
                   <input
                     type="tel"
@@ -535,7 +537,7 @@ export default function EditOrderPage() {
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Phone number"
-                    required
+                    required={phoneRequired}
                   />
                 </div>
 

@@ -2,13 +2,14 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, LoginCredentials } from '../types';
-import { authService } from '../services/auth.service';
+import { authService, type LoginResult } from '../services/auth.service';
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (credentials: LoginCredentials) => Promise<User>;
+  login: (credentials: LoginCredentials) => Promise<LoginResult>;
+  verify: (code: string, remember: boolean) => Promise<{ user: User; recoveryCodes?: string[] }>;
   logout: () => void;
 }
 
@@ -36,8 +37,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (credentials: LoginCredentials) => {
     const response = await authService.login(credentials);
+    if ('user' in response) setUser(response.user);
+    return response;
+  };
+
+  const verify = async (code: string, remember: boolean) => {
+    const response = await authService.verify(code, remember);
     setUser(response.user);
-    return response.user;
+    return response;
   };
 
   const logout = () => {
@@ -51,6 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         isAuthenticated: !!user,
         login,
+        verify,
         logout,
       }}
     >

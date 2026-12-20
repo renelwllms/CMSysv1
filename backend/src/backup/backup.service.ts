@@ -35,8 +35,6 @@ export class BackupService {
 
   async createBackup(): Promise<BackupPayload> {
     const settings = await this.prisma.settings.findFirst();
-    const users = await this.prisma.user.findMany({
-    });
     const menuItems = await this.prisma.menuItem.findMany({
     });
     const tables = await this.prisma.table.findMany({
@@ -77,7 +75,7 @@ export class BackupService {
       tenant: null,
       data: {
         settings: settings ? { ...settings } : null,
-        users,
+        users: [],
         menuItems,
         tables,
         orders,
@@ -113,7 +111,8 @@ export class BackupService {
       await tx.order.deleteMany();
       await tx.menuItem.deleteMany();
       await tx.table.deleteMany();
-      await tx.user.deleteMany();
+      await tx.kitchenPrinter.updateMany({ data: { enabled: false } });
+      await tx.kitchenPrintJob.updateMany({ where: { state: "QUEUED" }, data: { state: "CANCELLED" } });
       await tx.settings.deleteMany();
       await tx.whatsAppLog.deleteMany();
       await tx.whatsAppSettings.deleteMany();
@@ -124,15 +123,6 @@ export class BackupService {
           data: {
             ...settingsData,
           },
-        });
-      }
-
-      if (backup.data.users.length) {
-        const usersData: Prisma.UserCreateManyInput[] = backup.data.users.map((user) =>
-          stripTenantId(user as Prisma.UserCreateManyInput & Record<string, any>),
-        );
-        await tx.user.createMany({
-          data: usersData,
         });
       }
 
@@ -155,9 +145,11 @@ export class BackupService {
       }
 
       if (backup.data.orders.length) {
-        const ordersData: Prisma.OrderCreateManyInput[] = backup.data.orders.map((order) =>
-          stripTenantId(order as Prisma.OrderCreateManyInput & Record<string, any>),
-        );
+        const staffIds = new Set((await tx.user.findMany({ select: { id: true } })).map(user => user.id));
+        const ordersData: Prisma.OrderCreateManyInput[] = backup.data.orders.map((record) => {
+          const order = stripTenantId(record as Prisma.OrderCreateManyInput & Record<string, any>);
+          return { ...order, staffId: order.staffId && staffIds.has(order.staffId) ? order.staffId : null };
+        });
         await tx.order.createMany({
           data: ordersData,
         });
@@ -192,7 +184,7 @@ export class BackupService {
     return {
       restored: {
         settings: backup.data.settings ? 1 : 0,
-        users: backup.data.users.length,
+        users: 0,
         menuItems: backup.data.menuItems.length,
         tables: backup.data.tables.length,
         orders: backup.data.orders.length,

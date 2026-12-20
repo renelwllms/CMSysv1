@@ -1,16 +1,8 @@
 import type { MetadataRoute } from 'next';
+import { appIconPath } from '@/lib/app-icons';
 import { tenantHeaders } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
-
-const getImageMimeType = (url: string) => {
-  const lower = url.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.gif')) return 'image/gif';
-  return 'image/png';
-};
 
 async function getSettings() {
   try {
@@ -32,26 +24,16 @@ async function getSettings() {
 
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const settings = await getSettings();
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-  const baseUrl = apiUrl.replace('/api', '');
   const themeColor = settings?.themeColor || '#18221e';
-  const appIconUrl = settings?.appIconUrl ? `${baseUrl}${settings.appIconUrl}` : null;
-  const appIconType = appIconUrl ? getImageMimeType(appIconUrl) : 'image/png';
-
-  const icons: NonNullable<MetadataRoute.Manifest['icons']> = appIconUrl
-    ? [
-        { src: appIconUrl, sizes: '192x192', type: appIconType },
-        { src: appIconUrl, sizes: '512x512', type: appIconType, purpose: 'maskable' },
-      ]
-    : [
-        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-      ];
+  const icons: NonNullable<MetadataRoute.Manifest['icons']> = [
+    { src: appIconPath('192', settings?.appIconUrl), sizes: '192x192', type: 'image/png' },
+    { src: appIconPath('512', settings?.appIconUrl), sizes: '512x512', type: 'image/png' },
+    { src: appIconPath('maskable', settings?.appIconUrl), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ];
 
   return {
     name: settings?.businessName || 'BrewPoint Cafe Management',
-    short_name: settings?.businessName || 'BrewPoint',
+    short_name: 'BrewPoint',
     description: 'Complete cafe management solution with QR ordering',
     start_url: '/',
     scope: '/',

@@ -76,10 +76,10 @@ npm install
 npx prisma generate
 ```
 
-### 4. Run Database Migrations
+### 4. Initialize a Fresh Development Database
 
 ```bash
-npx prisma migrate dev --name init
+npx prisma db push
 ```
 
 This creates all tables in your database.
@@ -121,11 +121,6 @@ You should see:
 # Test server is running
 curl http://localhost:4000/api
 
-# Test login
-curl -X POST http://localhost:4000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d "{\"email\":\"admin@cafe.com\",\"password\":\"Admin123!\"}"
-
 # Get menu items (public endpoint)
 curl http://localhost:4000/api/menu
 ```
@@ -138,13 +133,7 @@ Import the examples from `API_TESTING_GUIDE.md`
 
 ## Step 6: Verify Everything Works
 
-### Default Users (after seeding):
-
-| Role    | Email              | Password    |
-|---------|-------------------|-------------|
-| Admin   | admin@cafe.com    | Admin123!   |
-| Staff   | staff@cafe.com    | Staff123!   |
-| Kitchen | kitchen@cafe.com  | Kitchen123! |
+Create a named administrator and enroll its authenticator using the [live café setup guide](LIVE_CAFE_ROLLOUT.md). The seed supplies sample café data only.
 
 ### Test Checklist:
 
@@ -183,7 +172,7 @@ npx prisma migrate reset
 # Or drop and recreate database
 dropdb cafe_management
 createdb cafe_management
-npx prisma migrate dev --name init
+npx prisma db push
 ```
 
 ### Issue: npm install fails

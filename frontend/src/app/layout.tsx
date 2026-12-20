@@ -7,6 +7,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { SocketProvider } from '@/contexts/SocketContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { tenantHeaders } from '@/lib/tenant';
+import { appIconPath } from '@/lib/app-icons';
 import PWARegister from '@/components/PWARegister';
 import PWAInstallButton from '@/components/PWAInstallButton';
 import PWAInstallBanner from '@/components/PWAInstallBanner';
@@ -17,15 +18,6 @@ const manrope = Manrope({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
 });
-
-const getImageMimeType = (url: string) => {
-  const lower = url.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.gif')) return 'image/gif';
-  return 'image/png';
-};
 
 async function getSettings() {
   try {
@@ -66,8 +58,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:4000';
   const metadataBase = await getMetadataBase();
   const themeColor = settings?.themeColor || '#18221e';
-  const appIconUrl = settings?.appIconUrl ? `${baseUrl}${settings.appIconUrl}` : null;
-  const appIconType = appIconUrl ? getImageMimeType(appIconUrl) : 'image/png';
+  const smallIcon = appIconPath('192', settings?.appIconUrl);
+  const largeIcon = appIconPath('512', settings?.appIconUrl);
   const description =
     'BrewPoint unifies POS, QR ordering, and real-time ops in one cafe platform.';
   const canonicalUrl = 'https://cms.edgepoint.co.nz/';
@@ -81,21 +73,13 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase,
     manifest: '/manifest.webmanifest',
     themeColor,
-    icons: appIconUrl
-      ? {
-          icon: [
-            { url: appIconUrl, sizes: '192x192', type: appIconType },
-            { url: appIconUrl, sizes: '512x512', type: appIconType },
-          ],
-          apple: [{ url: appIconUrl, sizes: '512x512', type: appIconType }],
-        }
-      : {
-          icon: [
-            { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-            { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          ],
-          apple: [{ url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
-        },
+    icons: {
+      icon: [
+        { url: smallIcon, sizes: '192x192', type: 'image/png' },
+        { url: largeIcon, sizes: '512x512', type: 'image/png' },
+      ],
+      apple: [{ url: largeIcon, sizes: '512x512', type: 'image/png' }],
+    },
   };
 
   metadata.openGraph = {

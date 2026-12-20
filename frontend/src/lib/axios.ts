@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
 import { getTenantSlug } from './tenant';
 
 const axiosInstance = axios.create({
@@ -9,15 +9,27 @@ const axiosInstance = axios.create({
   withCredentials: true,
 });
 
-// Response interceptor to handle errors
+let refreshRequest: Promise<boolean> | undefined;
+
 axiosInstance.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
+  response => response,
+  async error => {
+    const config = error.config as (InternalAxiosRequestConfig & { retriedSession?: boolean }) | undefined;
+    if (error.response?.status !== 401 || !config || config.retriedSession ||
+      /^\/(auth\/(login|verify|refresh|factor\/fresh)|kitchen-stations\/)/.test(config.url ?? '')) {
+      return Promise.reject(error);
+    }
+
+    config.retriedSession = true;
+    refreshRequest ??= axiosInstance.post('/auth/refresh')
+      .then(result => Boolean(result.data.user), () => false)
+      .finally(() => { refreshRequest = undefined; });
+    if (await refreshRequest) return axiosInstance(config);
+    if (typeof window !== 'undefined' && /^\/(dashboard|pos)(?:\/|$)/.test(window.location.pathname)) {
       window.location.href = '/login';
     }
     return Promise.reject(error);
-  }
+  },
 );
 
 axiosInstance.interceptors.request.use((config) => {

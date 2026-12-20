@@ -1,0 +1,17 @@
+# Repository Group Artifact Version Format
+google androidx.browser browser 1.8.0 aar
+google androidx.annotation annotation 1.2.0 jar
+google androidx.annotation annotation-experimental 1.4.0 aar
+google androidx.collection collection 1.1.0 jar
+google androidx.concurrent concurrent-futures 1.0.0 jar
+google androidx.core core 1.1.0 aar
+google androidx.interpolator interpolator 1.0.0 aar
+google androidx.lifecycle lifecycle-runtime 2.0.0 aar
+google androidx.lifecycle lifecycle-common 2.0.0 jar
+google androidx.arch.core core-common 2.0.0 jar
+google androidx.arch.core core-runtime 2.0.0 aar
+google androidx.versionedparcelable versionedparcelable 1.1.0 aar
+central com.google.guava listenablefuture 1.0 jar
+central org.jetbrains.kotlin kotlin-stdlib 1.7.10 jar
+central org.jetbrains.kotlin kotlin-stdlib-common 1.7.10 jar
+central org.jetbrains annotations 13.0 jar

@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "nz.co.edgepoint.brewpoint",
+      "sha256_cert_fingerprints": [
+        "F4:D7:62:9A:C0:07:6B:28:13:C6:08:2E:CC:39:3A:4F:A0:4C:CC:7E:03:DF:66:B3:87:7B:AE:34:82:84:0C:9B"
+      ]
+    }
+  }
+]

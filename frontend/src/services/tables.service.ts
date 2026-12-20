@@ -41,19 +41,14 @@ export const tablesService = {
     return data.qrCode;
   },
 
+  async regenerateActiveQR() {
+    const { data } = await axios.post<{ tableNumber: string; orderUrl: string; image: string }[]>('/tables/regenerate-active-qr');
+    return data;
+  },
+
   async downloadQRCode(id: string): Promise<Blob> {
-    // Use the full API URL with /api prefix
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-    const response = await fetch(`${apiUrl}/api/tables/${id}/qr-code/download`, {
-      method: 'GET',
-      credentials: 'include',
-    });
-
-    if (!response.ok) {
-      throw new Error('Failed to download QR code');
-    }
-
-    return response.blob();
+    const { data } = await axios.get<Blob>(`/tables/${id}/qr-code/download`, { responseType: 'blob' });
+    return data;
   },
 
   async delete(id: string): Promise<void> {

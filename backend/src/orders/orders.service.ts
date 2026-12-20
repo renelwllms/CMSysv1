@@ -1,16 +1,20 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateOrderDto, CreateWalkInDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
 import { OrderPaymentMethod } from './dto/mark-order-paid.dto';
+import { queueReceipt, queueKitchenTicket } from '../kitchen/kitchen-ticket';
 import { OrdersGateway } from './orders.gateway';
+import { phoneNumber, consentVersion, productModifiers } from './checkout/checkout-policy';
 
 const CATEGORY_CAKES = 'CAKES';
 const CATEGORY_CABINET = 'CABINET_FOOD';
-const closedStatuses: OrderStatus[] = [OrderStatus.CANCELLED, OrderStatus.REJECTED];
+const closedStatuses: OrderStatus[] = [OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.EXPIRED];
 const orderDetails = { orderItems: { include: { menuItem: true } }, table: true } as const;
+
+const paymentSummary = { select: { amount: true, status: true, cashTendered: true, changeDue: true } } as const;
 
 @Injectable()
 export class OrdersService {
@@ -53,7 +57,7 @@ export class OrdersService {
     };
   }
 
-  private async transact<Result>(work: (tx: Prisma.TransactionClient) => Promise<Result>) {
+  async transact<Result>(work: (tx: Prisma.TransactionClient) => Promise<Result>) {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.prisma.$transaction(work, {
@@ -63,17 +67,19 @@ export class OrdersService {
         const retryable = error instanceof Prisma.PrismaClientKnownRequestError &&
           (error.code === 'P2034' ||
             (error.code === 'P2002' && Array.isArray(error.meta?.target) &&
-              error.meta.target.includes('orderNumber')));
+              error.meta.target.some(column => ['orderNumber', 'checkoutKey', 'fingerprint'].includes(column))));
         if (!retryable || attempt >= 5) throw error;
         await new Promise(resolve => setTimeout(resolve, 10 * (attempt + 1) + Math.random() * 20));
       }
     }
   }
 
-  private async priceItems(
+  async priceItems(
     tx: Prisma.TransactionClient,
-    items: CreateOrderDto['items'],
+    items: (CreateOrderDto['items'][number] & { modifiers?: string[] })[],
     previousItems: { menuItemId: string; quantity: number }[] = [],
+    snapshot = false,
+    reserve = true,
   ) {
     let totalAmount = new Prisma.Decimal(0);
     let isCakeOrder = false;
@@ -103,15 +109,30 @@ export class OrdersService {
         if (!size) throw new BadRequestException(`Size ${item.sizeLabel} not available for ${menuItem.name}`);
         unitPrice = new Prisma.Decimal(size.price);
       }
+      if (snapshot && !item.sizeLabel && Array.isArray(menuItem.sizes) && menuItem.sizes.length) {
+        throw new BadRequestException('SELECT_SIZE');
+      }
+      const { modifiers, ...line } = item;
+      const selected = (modifiers ?? []).map(label => {
+        const option = productModifiers(menuItem.modifiers).find(choice => choice.label === label);
+        if (!option) throw new BadRequestException('INVALID_MODIFIER');
+        unitPrice = unitPrice.add(option.price);
+        return option;
+      });
       const subtotal = unitPrice.mul(item.quantity);
       totalAmount = totalAmount.add(subtotal);
-      return { ...item, unitPrice, subtotal };
+      return { ...line, unitPrice, subtotal, ...(snapshot && {
+        productSnapshot: { name: menuItem.name, nameId: menuItem.nameId, category: menuItem.category, modifiers: selected },
+      }) };
     });
 
     for (const menuItem of menu) {
       const change = quantities.get(menuItem.id) ?? 0;
       if (menuItem.category === CATEGORY_CABINET && change !== 0) {
-        await this.adjustStock(tx, menuItem, change);
+        if (change > (menuItem.stockQty ?? 0)) {
+          throw new BadRequestException(snapshot ? 'INSUFFICIENT_STOCK' : `Insufficient stock for ${menuItem.name}`);
+        }
+        if (reserve) await this.adjustStock(tx, menuItem, change);
       }
     }
     return { orderItems, totalAmount, isCakeOrder };
@@ -131,17 +152,37 @@ export class OrdersService {
     });
   }
 
-  async create(createOrderDto: CreateOrderDto, staffId?: string) {
+  async create(createOrderDto: CreateWalkInDto, staffId?: string) {
     const order = await this.transact(async tx => {
+      if (createOrderDto.tableId) {
+        const table = await tx.table.findFirst({ where: { id: createOrderDto.tableId, isActive: true } });
+        if (!table) throw new BadRequestException('This table is unavailable');
+      }
       const { orderItems, totalAmount, isCakeOrder } = await this.priceItems(tx, createOrderDto.items);
       const orderNumber = await this.generateOrderNumber(tx);
       const settings = await tx.settings.findFirst();
+      const checkoutEnabled = (await tx.checkoutSettings.findUnique({ where: { id: 1 } }))?.enabled;
+      if (checkoutEnabled && !staffId) {
+        const products = await tx.menuItem.findMany({ where: { id: { in: createOrderDto.items.map(item => item.menuItemId) } },
+          select: { category: true } });
+        if (products.some(product => product.category !== CATEGORY_CAKES)) throw new BadRequestException('USE_QR_CHECKOUT');
+      }
+      const holdForPayment = Boolean(staffId || checkoutEnabled) && !isCakeOrder;
+      const phone = createOrderDto.customerPhone?.trim() || null;
+      let recipient: string | null = null;
+      if (staffId && createOrderDto.consent && phone) {
+        try { recipient = phoneNumber(phone); }
+        catch (error) { if (!(error instanceof BadRequestException)) throw error; }
+      }
       const requiresApproval = settings?.orderApprovalMode === 'REQUIRES_APPROVAL';
-      return tx.order.create({
+      const created = await tx.order.create({
         data: {
           orderNumber,
-          customerName: createOrderDto.customerName,
-          customerPhone: createOrderDto.customerPhone,
+          customerName: createOrderDto.customerName?.trim() || 'Walk-in customer',
+          source: staffId ? 'CASHIER' : 'QR',
+          customerPhone: recipient || phone,
+          consentStatus: recipient ? 'GRANTED' : phone ? 'DECLINED' : 'NO_NUMBER',
+          consentAt: new Date(), consentVersion,
           language: createOrderDto.language,
           tableId: createOrderDto.tableId,
           notes: createOrderDto.notes,
@@ -149,7 +190,7 @@ export class OrdersService {
           isCakeOrder,
           cakePickupDate: createOrderDto.cakePickupDate,
           cakeNotes: createOrderDto.cakeNotes,
-          status: requiresApproval ? OrderStatus.PENDING_APPROVAL : OrderStatus.WAITING,
+          status: holdForPayment ? OrderStatus.PENDING : requiresApproval ? OrderStatus.PENDING_APPROVAL : OrderStatus.WAITING,
           paymentStatus: PaymentStatus.PENDING,
           staffId,
           ...(isCakeOrder && {
@@ -160,6 +201,8 @@ export class OrdersService {
         },
         include: orderDetails,
       });
+      if (!requiresApproval && !holdForPayment) await queueKitchenTicket(tx, created);
+      return created;
     });
     this.ordersGateway.emitOrderCreated(order);
     return order;
@@ -169,6 +212,7 @@ export class OrdersService {
     const order = await this.prisma.order.findFirst({
       where: {
         orderNumber,
+        checkoutKey: null,
         customerPhone: phone,
         tableCleared: false,
       },
@@ -196,6 +240,7 @@ export class OrdersService {
     const order = await this.prisma.order.findFirst({
       where: {
         orderNumber,
+        checkoutKey: null,
         customerPhone: phone,
         status: {
           in: [OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED],
@@ -243,12 +288,19 @@ export class OrdersService {
     return this.prisma.order.findMany({
       where,
       include: {
+        ...(paymentStatus === PaymentStatus.PENDING && {
+          checkoutProofs: {
+            where: { status: 'PENDING' },
+            select: { id: true, source: true, mime: true },
+          },
+        }),
         orderItems: {
           include: {
             menuItem: true,
           },
         },
         table: true,
+        payments: paymentSummary,
         staff: {
           select: {
             id: true,
@@ -319,6 +371,7 @@ export class OrdersService {
   async update(id: string, updateOrderDto: UpdateOrderDto) {
     const updatedOrder = await this.transact(async tx => {
       const order = await this.findOne(id, tx);
+      if (order.checkoutKey) throw new BadRequestException('QR order details are immutable');
       if (order.cookingStartedAt || order.completedAt ||
         ([OrderStatus.COOKING, OrderStatus.COMPLETED, ...closedStatuses] as OrderStatus[]).includes(order.status)) {
         throw new BadRequestException('This order can no longer be edited');
@@ -336,8 +389,11 @@ export class OrdersService {
       return tx.order.update({
         where: { id },
         data: {
-          customerName,
-          customerPhone,
+          customerName: customerName ?? undefined,
+          customerPhone: customerPhone?.trim() || undefined,
+          ...(customerPhone?.trim() && customerPhone.trim() !== order.customerPhone && {
+            consentStatus: 'DECLINED', consentAt: new Date(),
+          }),
           tableId,
           notes,
           cakePickupDate,
@@ -359,12 +415,36 @@ export class OrdersService {
     return updatedOrder;
   }
 
-  async updateStatus(id: string, { status }: UpdateOrderStatusDto, staffId?: string) {
-    if (status === OrderStatus.CANCELLED) return this.cancelOrder(id);
+  async updateStatus(id: string, { status }: UpdateOrderStatusDto, staffId?: string, stationId?: string) {
+    if (stationId && !([OrderStatus.COOKING, OrderStatus.READY, OrderStatus.COMPLETED] as OrderStatus[]).includes(status)) {
+      throw new BadRequestException('Invalid kitchen action');
+    }
+    if (status === OrderStatus.CANCELLED) return this.cancelOrder(id, staffId);
     if (status === OrderStatus.REJECTED) return this.rejectOrder(id, staffId);
     const updatedOrder = await this.transact(async tx => {
       const order = await this.findOne(id, tx);
+      if (stationId) {
+        const station = await tx.kitchenStation.findFirst({
+          where: { id: stationId, revokedAt: null, pairedAt: { not: null }, expiresAt: { gt: new Date() } },
+          select: { id: true },
+        });
+        if (!station) throw new BadRequestException('Kitchen station pairing expired');
+        const expected = status === OrderStatus.COMPLETED ? OrderStatus.READY : status === OrderStatus.COOKING ? OrderStatus.WAITING : OrderStatus.COOKING;
+        if (!order.checkoutKey && order.status !== expected && order.status !== status) throw new BadRequestException('Order has left this kitchen queue');
+      }
       if (order.status === status) return order;
+      if (order.status === OrderStatus.PENDING_APPROVAL) throw new BadRequestException('Approve the order first');
+      if (order.checkoutKey) {
+        const next: Partial<Record<OrderStatus, OrderStatus>> = { PAID: 'COOKING', COOKING: 'READY', READY: 'COMPLETED' };
+        if (order.paymentStatus !== PaymentStatus.PAID || next[order.status] !== status) {
+          throw new BadRequestException('Invalid QR preparation transition');
+        }
+        await tx.checkoutEvent.create({ data: { orderId: id, actorId: staffId ?? stationId, action: status } });
+      }
+      if (!order.checkoutKey && !order.isCakeOrder && order.paymentStatus !== PaymentStatus.PAID &&
+        (order.source === 'CASHIER' || (await tx.checkoutSettings.findUnique({ where: { id: 1 } }))?.enabled)) {
+        throw new BadRequestException('Payment is required before preparation');
+      }
       if (closedStatuses.includes(order.status) || order.status === OrderStatus.COMPLETED) {
         throw new BadRequestException('A closed order cannot change status');
       }
@@ -373,11 +453,12 @@ export class OrdersService {
       }
       const now = new Date();
       const elapsed = (start: Date) => Math.floor((now.getTime() - start.getTime()) / 60000);
-      return tx.order.update({
+      const changed = await tx.order.update({
         where: { id },
         data: {
           status,
-          staffId,
+          staffId: order.checkoutKey ? undefined : staffId,
+          ...(status === OrderStatus.READY && { readyAt: now }),
           ...(status === OrderStatus.COOKING && !order.cookingStartedAt && {
             cookingStartedAt: now,
             preparationDuration: elapsed(order.createdAt),
@@ -388,16 +469,27 @@ export class OrdersService {
             ...(order.cookingStartedAt && { cookingDuration: elapsed(order.cookingStartedAt) }),
           }),
         },
-        include: orderDetails,
+        include: { ...orderDetails, payments: paymentSummary },
       });
+      if (status === OrderStatus.WAITING || status === OrderStatus.COOKING) await queueKitchenTicket(tx, changed);
+      if (status === OrderStatus.READY && changed.paymentStatus === 'PAID' && changed.customerPhone &&
+          changed.consentStatus === 'GRANTED' && changed.consentVersion === consentVersion && (await tx.checkoutSettings.findUnique({ where: { id: 1 } }))?.readyMessagesEnabled) {
+        await tx.checkoutMessage.createMany({ data: [{ orderId: id, kind: 'READY', status: 'QUEUED' }], skipDuplicates: true });
+      }
+      if (stationId) await tx.kitchenStationAction.create({ data: { stationId, orderId: id, status } });
+      return changed;
     });
     this.ordersGateway.emitOrderStatusChanged(updatedOrder);
     return updatedOrder;
   }
 
-  async markAsPaid(id: string, staffId: string, paymentMethod: OrderPaymentMethod) {
+  async markAsPaid(id: string, staffId: string, paymentMethod: OrderPaymentMethod, cashTendered?: number) {
+    if (cashTendered !== undefined && paymentMethod !== OrderPaymentMethod.CASH) {
+      throw new BadRequestException('Cash tendered is only valid for cash payments');
+    }
     const updatedOrder = await this.transact(async tx => {
       const order = await this.findOne(id, tx);
+      if (order.checkoutKey) throw new BadRequestException('Use QR Payments to collect this order');
       if (order.paymentStatus === PaymentStatus.PAID) return order;
       if (closedStatuses.includes(order.status)) {
         throw new BadRequestException('Cannot collect payment for a closed order');
@@ -413,17 +505,33 @@ export class OrdersService {
       }
       const amount = order.totalAmount.sub(previouslyPaid);
       if (amount.isNegative()) throw new BadRequestException('Recorded payments exceed the order total');
+      const changeDue = cashTendered === undefined ? null : new Prisma.Decimal(cashTendered).sub(amount);
+      if (changeDue?.isNegative()) {
+        throw new BadRequestException('Cash tendered is less than the outstanding balance');
+      }
       const paidAt = new Date();
-      return tx.order.update({
+      const release = order.status === OrderStatus.PENDING && !order.isCakeOrder;
+      const approval = release && (await tx.settings.findFirst())?.orderApprovalMode === 'REQUIRES_APPROVAL';
+      const cashier = await tx.user.findUnique({ where: { id: staffId }, select: { fullName: true } });
+      const config = await tx.checkoutSettings.findUnique({ where: { id: 1 } });
+      const paid = await tx.order.update({
         where: { id },
         data: {
+          status: approval ? OrderStatus.PENDING_APPROVAL : release ? OrderStatus.WAITING : undefined,
+          receiptNumber: 'RCT-' + order.orderNumber.replace(/^ORD-/, ''),
+          cashierName: cashier?.fullName,
+          checkoutMessages: { create: { kind: 'RECEIPT', status:
+            order.customerPhone && order.consentStatus === 'GRANTED' && config?.receiptMessagesEnabled ? 'QUEUED' : 'SKIPPED' } },
           paymentStatus: PaymentStatus.PAID,
           paidAt,
           staffId,
-          payments: { create: { amount, paymentMethod, paidAt, status: PaymentStatus.PAID } },
+          payments: { create: { cashierId: staffId, amount, paymentMethod, cashTendered, changeDue, paidAt, status: PaymentStatus.PAID } },
         },
         include: { ...orderDetails, payments: true },
       });
+      await queueReceipt(tx, paid, paymentMethod);
+      if (release && !approval) await queueKitchenTicket(tx, paid);
+      return paid;
     });
     this.ordersGateway.emitOrderPaymentUpdated(updatedOrder);
     return updatedOrder;
@@ -435,21 +543,23 @@ export class OrdersService {
     const requiresApproval = settings?.orderApprovalMode === 'REQUIRES_APPROVAL';
 
     // Define which statuses should be shown in kitchen
-    let kitchenStatuses: OrderStatus[] = [OrderStatus.WAITING, OrderStatus.COOKING];
+    let kitchenStatuses: OrderStatus[] = [OrderStatus.WAITING, OrderStatus.COOKING, OrderStatus.READY];
 
     // If approval mode is enabled, also show APPROVED orders
     // (they will move to WAITING when staff approves)
     if (requiresApproval) {
-      kitchenStatuses = [OrderStatus.APPROVED, OrderStatus.WAITING, OrderStatus.COOKING];
+      kitchenStatuses = [OrderStatus.APPROVED, OrderStatus.WAITING, OrderStatus.COOKING, OrderStatus.READY];
     }
 
-    // Show orders in kitchen based on status
+    const guarded = (await this.prisma.checkoutSettings.findUnique({ where: { id: 1 } }))?.enabled;
     return this.prisma.order.findMany({
-      where: {
-        status: {
-          in: kitchenStatuses,
-        },
-      },
+      where: { OR: [
+        { checkoutKey: null, status: { in: kitchenStatuses }, ...(guarded && {
+          OR: [{ isCakeOrder: true }, { paymentStatus: PaymentStatus.PAID }],
+        }) },
+        { checkoutKey: { not: null }, paymentStatus: PaymentStatus.PAID,
+          status: { in: [OrderStatus.PAID, OrderStatus.COOKING, OrderStatus.READY] } },
+      ] },
       include: {
         orderItems: {
           include: {
@@ -459,7 +569,7 @@ export class OrdersService {
         table: true,
       },
       orderBy: { createdAt: 'asc' },
-    });
+    }).then(orders => orders.map(kitchenView));
   }
 
   async getOrdersByCustomerPhone(phone: string) {
@@ -501,6 +611,7 @@ export class OrdersService {
       OrderStatus.APPROVED,
       OrderStatus.WAITING,
       OrderStatus.COOKING,
+      OrderStatus.READY,
     ];
 
     return this.prisma.order.findMany({
@@ -530,8 +641,8 @@ export class OrdersService {
     });
   }
 
-  async cancelOrder(id: string) {
-    return this.closeOrder(id, OrderStatus.CANCELLED);
+  async cancelOrder(id: string, staffId?: string) {
+    return this.closeOrder(id, OrderStatus.CANCELLED, staffId);
   }
 
   async approveOrder(id: string, staffId?: string) {
@@ -540,11 +651,15 @@ export class OrdersService {
       if (order.status !== OrderStatus.PENDING_APPROVAL) {
         throw new BadRequestException('Only pending approval orders can be approved');
       }
-      return tx.order.update({
+      const hold = !order.isCakeOrder && order.paymentStatus !== PaymentStatus.PAID &&
+        (await tx.checkoutSettings.findUnique({ where: { id: 1 } }))?.enabled;
+      const approved = await tx.order.update({
         where: { id },
-        data: { status: OrderStatus.WAITING, staffId },
-        include: orderDetails,
+        data: { status: hold ? OrderStatus.PENDING : OrderStatus.WAITING, staffId },
+        include: { ...orderDetails, payments: paymentSummary },
       });
+      if (!hold) await queueKitchenTicket(tx, approved);
+      return approved;
     });
     this.ordersGateway.emitOrderStatusChanged(updatedOrder);
     return updatedOrder;
@@ -576,6 +691,7 @@ export class OrdersService {
         throw new BadRequestException('Only pending approval orders can be rejected');
       }
 
+      if (order.checkoutKey) throw new BadRequestException('Use QR Payments to cancel this order');
       await this.releaseStock(tx, order);
       return tx.order.update({
         where: { id },
@@ -591,7 +707,7 @@ export class OrdersService {
     return updatedOrder;
   }
 
-  private async releaseStock(tx: Prisma.TransactionClient, order: Awaited<ReturnType<OrdersService['findOne']>>) {
+  async releaseStock(tx: Prisma.TransactionClient, order: Awaited<ReturnType<OrdersService['findOne']>>) {
     if (order.cookingStartedAt || order.completedAt || order.status === OrderStatus.COOKING ||
       order.status === OrderStatus.COMPLETED || closedStatuses.includes(order.status)) return;
 
@@ -649,6 +765,7 @@ export class OrdersService {
   async getAllCustomers() {
     // Get unique customers from orders
     const orders = await this.prisma.order.findMany({
+      where: { customerPhone: { not: null } },
       select: {
         customerName: true,
         customerPhone: true,
@@ -661,6 +778,7 @@ export class OrdersService {
     const customersMap = new Map();
 
     orders.forEach(order => {
+      if (!order.customerPhone) return;
       if (!customersMap.has(order.customerPhone)) {
         customersMap.set(order.customerPhone, {
           name: order.customerName,
@@ -718,7 +836,7 @@ export class OrdersService {
     }
 
     const deletedOrders = await this.prisma.order.deleteMany({
-      where: { customerPhone: phone },
+      where: { customerPhone: phone, checkoutKey: null },
     });
 
     return { deletedOrders: deletedOrders.count };
@@ -750,8 +868,8 @@ export class OrdersService {
     return csv;
   }
 
-  private async generateOrderNumber(tx: Prisma.TransactionClient): Promise<string> {
-    const prefix = `ORD-${this.businessDate(new Date()).replace(/-/g, '')}-`;
+  async generateOrderNumber(tx: Prisma.TransactionClient, now = new Date()): Promise<string> {
+    const prefix = `ORD-${this.businessDate(now).replace(/-/g, '')}-`;
     const dailyOrders = await tx.order.findMany({
       where: { orderNumber: { startsWith: prefix } },
       select: { orderNumber: true },
@@ -770,6 +888,7 @@ export class OrdersService {
     const cakeCutoff = new Date(now - (settings?.cakeOrderClearDays ?? 2) * 86_400_000);
     const approvalCutoff = new Date(now - (settings?.autoClearUnapprovedMinutes ?? 30) * 60_000);
     const expiry: Prisma.OrderWhereInput = {
+      checkoutKey: null,
       paymentStatus: PaymentStatus.PENDING,
       status: { notIn: [...closedStatuses, OrderStatus.COOKING, OrderStatus.COMPLETED] },
       cookingStartedAt: null,
@@ -947,4 +1066,19 @@ export class OrdersService {
       avgCookingTime: Math.round(avgCookingTime),
     };
   }
+}
+
+export function kitchenView(order: Prisma.OrderGetPayload<{ include: typeof orderDetails }>) {
+  return {
+    id: order.id, orderNumber: order.orderNumber, status: order.status, createdAt: order.createdAt, source: order.source, qrOrder: order.source === 'QR',
+    kitchenEnteredAt: order.kitchenEnteredAt, cookingStartedAt: order.cookingStartedAt,
+    customerName: order.customerName, notes: order.notes, cakeNotes: order.cakeNotes,
+    table: order.table && { tableNumber: order.table.tableNumber },
+    orderItems: order.orderItems.map(item => {
+      const snapshot = item.productSnapshot as { name?: string; category?: string; modifiers?: { label: string }[] } | null;
+      return { id: item.id, quantity: item.quantity, sizeLabel: item.sizeLabel, notes: item.notes,
+        modifiers: snapshot?.modifiers?.map(option => option.label) ?? [],
+        menuItem: { name: snapshot?.name ?? item.menuItem.name, category: snapshot?.category ?? item.menuItem.category } };
+    }),
+  };
 }

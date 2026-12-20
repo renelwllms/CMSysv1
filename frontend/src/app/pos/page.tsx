@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { isAxiosError } from 'axios';
 import { ModalDialog } from '@/components/ModalDialog';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { ShiftNavigation } from '@/components/ShiftNavigation';
 import { useSocket } from '@/contexts/SocketContext';
-import { OrderPaymentControl } from '@/components/OrderPaymentControl';
+import { CashSummary, OrderPaymentControl } from '@/components/OrderPaymentControl';
 import type { OrderPaymentMethod } from '@/services/orders.service';
 import { menuService } from '@/services/menu.service';
 import { ordersService } from '@/services/orders.service';
@@ -22,8 +23,11 @@ import {
   UserRole,
 } from '@/types';
 import { formatCurrency } from '@/lib/currency';
+import { brandAsset } from '@/lib/checkout';
 import { tenantHeaders } from '@/lib/tenant';
 import { hasDrinkOptions, isEspressoTile, ProductOptions } from './ProductOptions';
+import { useWhatsAppAlert, WhatsAppPopup, WhatsAppSoundSettings } from './WhatsAppPopup';
+import { PendingPayments } from './PendingPayments';
 import './pos.css';
 
 type CategoryFilter = MenuCategory | 'ALL';
@@ -88,7 +92,9 @@ const getStatusLabel = (status?: string) =>
 export default function PosPage() {
   const { user, isLoading, logout } = useAuth();
   const { isConnected } = useSocket();
+  const whatsappAlert = useWhatsAppAlert(user?.role === UserRole.KITCHEN ? undefined : user?.id);
   const router = useRouter();
+  const [logoUrl, setLogoUrl] = useState<string>();
   const [businessName, setBusinessName] = useState('BrewPoint');
   const [currency, setCurrency] = useState('IDR');
   const [orderApprovalMode, setOrderApprovalMode] = useState<'DIRECT' | 'REQUIRES_APPROVAL' | string>('DIRECT');
@@ -107,6 +113,7 @@ export default function PosPage() {
   const productGrid = useRef<HTMLDivElement>(null);
   const [menuLoading, setMenuLoading] = useState(true);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>('light');
@@ -116,15 +123,16 @@ export default function PosPage() {
   const focusView = useRef<'menu' | 'checkout' | null>(null);
 
   const [tables, setTables] = useState<Table[]>([]);
-  const [selectedTableId, setSelectedTableId] = useState('');
-  const [showTableModal, setShowTableModal] = useState(false);
+  const tableSelect = useRef<HTMLSelectElement>(null);
+  const [serviceOpen, setServiceOpen] = useState(false);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const nextLineId = useRef(0);
   const [orderNote, setOrderNote] = useState('');
-  const [serviceMode, setServiceMode] = useState<'DINE_IN' | 'TAKEAWAY'>('DINE_IN');
+
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [consent, setConsent] = useState(false);
   const [phoneError, setPhoneError] = useState(false);
   const phoneInput = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -221,11 +229,6 @@ export default function PosPage() {
       total: subtotal + taxAmount,
     };
   }, [cart, taxRate]);
-  const selectedTable = useMemo(
-    () => tables.find((table) => table.id === selectedTableId) || null,
-    [tables, selectedTableId],
-  );
-
   useEffect(() => {
     if (!isLoading) {
       if (!user) {
@@ -294,6 +297,7 @@ export default function PosPage() {
         const response = await fetch(`${apiUrl}/settings`, { headers: tenantHeaders() });
         if (response.ok) {
           const data = await response.json();
+          setLogoUrl(data.logoUrl);
           setBusinessName(data.businessName || 'BrewPoint');
           setCurrency(data.currency || 'IDR');
           setOrderApprovalMode(data.orderApprovalMode || 'DIRECT');
@@ -396,32 +400,10 @@ export default function PosPage() {
     setCart([]);
     setOrderNote('');
     setCustomerName('');
+    setConsent(false);
     setCustomerPhone('');
     setPhoneError(false);
-    setSelectedTableId('');
-    setServiceMode('DINE_IN');
-    setShowTableModal(false);
-  };
-
-  const handleServiceModeChange = (mode: 'DINE_IN' | 'TAKEAWAY') => {
-    if (mode === serviceMode) {
-      if (mode === 'DINE_IN') {
-        setShowTableModal(true);
-      }
-      return;
-    }
-    setServiceMode(mode);
-    if (mode === 'TAKEAWAY') {
-      setSelectedTableId('');
-      setShowTableModal(false);
-      return;
-    }
-    setShowTableModal(true);
-  };
-
-  const handleTableSelect = (tableId: string) => {
-    setSelectedTableId(tableId);
-    setShowTableModal(false);
+    setServiceOpen(false);
   };
 
   const validateCart = () => {
@@ -429,7 +411,7 @@ export default function PosPage() {
       pushToast('Add at least one item to the cart', 'error');
       return false;
     }
-    if (!customerPhone.trim()) {
+    if (customerPhone.trim() && !/^(?=(?:\D*\d){7,15}\D*$)\+?[0-9 ().-]+$/.test(customerPhone.trim())) {
       setPhoneError(true);
       phoneInput.current?.focus();
       return false;
@@ -437,16 +419,19 @@ export default function PosPage() {
     return true;
   };
 
-  const handleCreateOrder = async () => {
-    if (submitting || !validateCart()) return;
+  const handleCreateOrder = async (serviceMode: 'DINE_IN' | 'TAKEAWAY') => {
+    if (submitting || !serviceOpen) return;
+
+    const tableId = serviceMode === 'DINE_IN' ? tableSelect.current?.value || undefined : undefined;
+    setServiceOpen(false);
 
     setSubmitting(true);
     try {
       const payload = {
-        customerName: customerName.trim() || 'Walk-in customer',
-        customerPhone: customerPhone.trim(),
+        customerName: customerName.trim() || undefined,
+        customerPhone: customerPhone.trim() || undefined, consent: Boolean(customerPhone.trim() && consent),
         language: 'ENGLISH' as const,
-        tableId: selectedTableId || undefined,
+        tableId,
         notes:
           serviceMode === 'TAKEAWAY'
             ? `[TAKEAWAY] ${orderNote || ''}`.trim()
@@ -459,7 +444,7 @@ export default function PosPage() {
         })),
       };
 
-      const order = await ordersService.create(payload);
+      const order = await ordersService.createWalkIn(payload);
       setActiveOrder(order);
       showView('checkout');
       clearCart();
@@ -506,9 +491,9 @@ export default function PosPage() {
       setLookupOpen(false);
       showView('checkout');
       setCustomerName(hydrated.customerName);
-      setCustomerPhone(hydrated.customerPhone);
+      setConsent(false);
+      setCustomerPhone(hydrated.customerPhone ?? '');
       setPhoneError(false);
-      setSelectedTableId(hydrated.tableId || '');
       setOrderNote(hydrated.notes || '');
       setCart([]);
       pushToast('Order loaded', 'success');
@@ -568,11 +553,11 @@ export default function PosPage() {
     }
   };
 
-  const handleMarkPaid = async (paymentMethod: OrderPaymentMethod) => {
+  const handleMarkPaid = async (paymentMethod: OrderPaymentMethod, cashTendered?: number) => {
     if (!activeOrder) return;
     setOrderAction('paid');
     try {
-      const updated = await ordersService.markAsPaid(activeOrder.id, paymentMethod);
+      const updated = await ordersService.markAsPaid(activeOrder.id, paymentMethod, cashTendered);
       setActiveOrder(updated);
       setLookupResults((prev) =>
         prev.map((order) => (order.id === updated.id ? updated : order)),
@@ -589,11 +574,11 @@ export default function PosPage() {
   const canApprove = activeOrder?.status === OrderStatus.PENDING_APPROVAL;
   const canSendToKitchen =
     activeOrder &&
-    [OrderStatus.APPROVED, OrderStatus.PAID, OrderStatus.PENDING].includes(activeOrder.status);
+    activeOrder.paymentStatus === PaymentStatus.PAID && !activeOrder.checkoutMethod && [OrderStatus.APPROVED, OrderStatus.PAID, OrderStatus.PENDING].includes(activeOrder.status);
   const canComplete =
-    activeOrder && [OrderStatus.WAITING, OrderStatus.COOKING].includes(activeOrder.status);
+    activeOrder && !activeOrder.checkoutMethod && [OrderStatus.WAITING, OrderStatus.COOKING, OrderStatus.READY].includes(activeOrder.status);
   const canMarkPaid =
-    activeOrder &&
+    activeOrder && !activeOrder.checkoutMethod &&
     activeOrder.paymentStatus !== PaymentStatus.PAID &&
     ![OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.PENDING_APPROVAL].includes(activeOrder.status);
 
@@ -606,7 +591,7 @@ export default function PosPage() {
   if (isLoading || !user) {
     return (
       <div className="brew-pos pos-loading" data-theme={theme}>
-        <p role="status">Loading POS…</p>
+        <p className="pos-progress" role="status">Loading POS…</p>
       </div>
     );
   }
@@ -615,7 +600,7 @@ export default function PosPage() {
     <div className="brew-pos" data-theme={theme} data-view={checkoutOpen ? 'checkout' : 'menu'} ref={station}>
       <header className="pos-toolbar">
         <div className="pos-brand">
-          <span className="pos-mark" aria-hidden="true">B</span>
+          {logoUrl ? <img src={brandAsset(logoUrl)} alt="" className="size-9 object-contain" /> : <span className="pos-mark" aria-hidden="true">B</span>}
           <div className="min-w-0">
             <p className="pos-muted text-xs">{businessName}</p>
             <h1>Point of sale</h1>
@@ -625,8 +610,11 @@ export default function PosPage() {
           Go to {activeOrder ? 'order' : 'cart'}
         </button>
         <div className="pos-toolbar-actions">
+          <button type="button" className="pos-button" onClick={() => setPendingOpen(true)} disabled={submitting || orderAction !== null}>
+            Pending Payments
+          </button>
           <button type="button" className="pos-button" onClick={() => setLookupOpen(true)} disabled={submitting || orderAction !== null}>
-            Find order
+            Find Order
           </button>
           <button type="button" className="pos-button" aria-label="Register menu" onClick={() => setRegisterOpen(true)}>
             Register
@@ -638,6 +626,8 @@ export default function PosPage() {
           </p>
         )}
       </header>
+
+      <WhatsAppPopup visible={whatsappAlert.visible} dismiss={whatsappAlert.dismiss} />
 
       <p role="status" className="sr-only">
         {!activeOrder && `${countLabel} in cart. Total ${total}.`}
@@ -660,7 +650,7 @@ export default function PosPage() {
                     setMenuLoading(true);
                     setMenuSearch(e.target.value);
                   }}
-                  placeholder="Search menu items"
+                  placeholder="Search"
                 />
               </div>
 
@@ -684,7 +674,7 @@ export default function PosPage() {
                     if (selectedCategory !== cat) setMenuLoading(true);
                     setSelectedCategory(cat as CategoryFilter);
                   }}
-                  className="pos-button"
+                  className="pos-button" data-tile={cat}
                 >
                   {categoryLabel(cat)}
                 </button>
@@ -694,7 +684,7 @@ export default function PosPage() {
           </div>
 
           <div ref={gridArea} className="pos-catalog-scroll pos-scroll">
-            {loadingProducts && <p className="pos-empty" role="status">Loading menu…</p>}
+            {loadingProducts && <p className="pos-empty pos-progress" role="status">Loading menu…</p>}
             {!loadingProducts && menuItems.length === 0 && <p className="pos-empty" role="status">No items match this filter.</p>}
             <div ref={productGrid} className="pos-products">
               {!loadingProducts && visibleProducts.map(item => {
@@ -712,14 +702,14 @@ export default function PosPage() {
                       type="button"
                       aria-label={sized ? `Choose options for ${item.name}` : `Add ${item.name}`}
                       title={item.name}
-                      aria-description={sized ? `From ${price}` : price}
+                      aria-describedby={`pos-price-${item.id}`}
                       disabled={disabled}
                       className="pos-tile-action"
                       onClick={() => sized ? setOptionItem(item) : addToCart(item)}
                     >
                       <span className="pos-tile-category">{tileLabel}</span>
                       <span className="pos-tile-name">{item.name}</span>
-                      <span className="pos-product-price">{sized ? 'From ' : ''}{price}</span>
+                      <span id={`pos-price-${item.id}`} className="pos-product-price">{sized ? 'From ' : ''}{price}</span>
                     </button>
                     {quickOptions && (
                       <button type="button" className="pos-tile-options" aria-label={`Options for ${item.name}`} disabled={disabled} onClick={() => setOptionItem(item)}>
@@ -751,12 +741,12 @@ export default function PosPage() {
           <header className="pos-cart-header">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <h2 id="pos-checkout-heading" ref={checkoutHeading} tabIndex={-1}>
-                {activeOrder ? activeOrder.orderNumber : 'Cart'}
+                {activeOrder ? activeOrder.orderNumber + (activeOrder.source === 'QR' ? ' · QR' : ' · Cashier') : 'Cart'}
               </h2>
               {activeOrder ? (
                 <span className="pos-badge" data-tone={statusTone(activeOrder.status)}>{getStatusLabel(activeOrder.status)}</span>
               ) : (
-                <span className="pos-muted text-sm">{countLabel}</span>
+                <span className="pos-badge">{countLabel}</span>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -824,24 +814,6 @@ export default function PosPage() {
               </>
             ) : (
               <>
-                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Service type">
-                  {(['DINE_IN', 'TAKEAWAY'] as const).map(mode => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className="pos-button"
-                      aria-pressed={serviceMode === mode}
-                      disabled={submitting}
-                      onClick={() => handleServiceModeChange(mode)}
-                    >
-                      {mode === 'DINE_IN' ? 'Dine-in' : 'Takeaway'}
-                    </button>
-                  ))}
-                  {serviceMode === 'DINE_IN' && selectedTable && (
-                    <span className="pos-muted px-1 text-sm">Table {selectedTable.tableNumber}</span>
-                  )}
-                </div>
-
                 <details className="pos-details">
                   <summary>Customer name and notes{(customerName || orderNote) && <span className="pos-muted text-xs"> · Added</span>}</summary>
                   <div className="grid gap-2 pb-2">
@@ -866,33 +838,43 @@ export default function PosPage() {
                             <p className="font-bold">{item.menuItem.name}</p>
                             {item.sizeLabel && <p className="pos-muted text-sm">{item.sizeLabel}</p>}
                             {item.notes && <p className="pos-muted text-sm">Note: {item.notes}</p>}
-                            <p className="mt-1 text-sm font-semibold tabular-nums">{formatCurrency(item.unitPrice * item.quantity, currency)}</p>
                           </div>
-                          <div className="pos-stepper">
-                            <button type="button" className="pos-button" aria-label={`Decrease quantity of ${label}`} disabled={submitting} onClick={() => {
-                              if (item.quantity === 1) checkoutHeading.current?.focus({ preventScroll: true });
-                              updateQuantity(item.lineId, item.quantity - 1);
-                            }}>−</button>
-                            <span>{item.quantity}</span>
-                            <button type="button" className="pos-button" aria-label={`Increase quantity of ${label}`} disabled={submitting} onClick={() => updateQuantity(item.lineId, item.quantity + 1)}>+</button>
-                          </div>
-                          <div className="pos-line-tools">
-                            <button type="button" className="pos-button pos-quiet" aria-label={`${item.notes ? 'Edit' : 'Add'} notes for ${label}`} disabled={submitting} onClick={() => openNoteModal(item)}>
-                              {item.notes ? 'Edit notes' : 'Add notes'}
-                            </button>
-                            <button type="button" className="pos-button pos-danger-quiet" aria-label={`Remove ${label}`} disabled={submitting} onClick={() => {
-                              checkoutHeading.current?.focus({ preventScroll: true });
-                              updateQuantity(item.lineId, 0);
-                            }}>
-                              Remove
-                            </button>
+                          <strong>{formatCurrency(item.unitPrice * item.quantity, currency)}</strong>
+                          <div className="pos-line-actions">
+                            <div className="pos-stepper">
+                              <button type="button" className="pos-button" aria-label={`Decrease quantity of ${label}`} disabled={submitting} onClick={() => {
+                                if (item.quantity === 1) checkoutHeading.current?.focus({ preventScroll: true });
+                                updateQuantity(item.lineId, item.quantity - 1);
+                              }}>−</button>
+                              <span>{item.quantity}</span>
+                              <button type="button" className="pos-button" aria-label={`Increase quantity of ${label}`} disabled={submitting} onClick={() => updateQuantity(item.lineId, item.quantity + 1)}>+</button>
+                            </div>
+                            <div className="pos-line-tools">
+                              <button type="button" className="pos-button pos-quiet" aria-label={`${item.notes ? 'Edit' : 'Add'} notes for ${label}`} disabled={submitting} onClick={() => openNoteModal(item)}>
+                                {item.notes ? 'Edit notes' : 'Add notes'}
+                              </button>
+                              <button type="button" className="pos-button pos-danger-quiet" title="Remove item" aria-label={`Remove ${label}`} disabled={submitting} onClick={() => {
+                                checkoutHeading.current?.focus({ preventScroll: true });
+                                updateQuantity(item.lineId, 0);
+                              }}>
+                                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                                </svg>
+                              </button>
+                            </div>
                           </div>
                         </li>
                       );
                     })}
                   </ul>
                 ) : (
-                  <p className="pos-empty">Cart is empty. Add an item from the menu.</p>
+                  <div className="pos-empty pos-empty-cart">
+                    <svg aria-hidden="true" width="38" height="38" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+                      <path d="M6 10h20l1 18H5L6 10ZM11 13V9a5 5 0 0 1 10 0v4M13 20h6m-3-3v6" />
+                    </svg>
+                    <strong>Cart is empty</strong>
+                    <p>Tap a menu item to start an order.</p>
+                  </div>
                 )}
               </>
             )}
@@ -902,40 +884,54 @@ export default function PosPage() {
             {!activeOrder && (
               <>
                 <label htmlFor="pos-customer-phone" className="pos-label">
-                  Phone number (required)
+                  Phone number (optional)
                   <input
                     ref={phoneInput}
                     id="pos-customer-phone"
                     className="pos-field"
                     type="tel"
                     autoComplete="tel"
-                    required
                     disabled={submitting}
                     aria-invalid={phoneError || undefined}
                     aria-describedby={phoneError ? 'pos-phone-error' : undefined}
                     value={customerPhone}
                     onChange={e => {
-                      setCustomerPhone(e.target.value);
+                      setCustomerPhone(e.target.value); setConsent(false);
                       if (phoneError && e.target.value.trim()) setPhoneError(false);
                     }}
                   />
                 </label>
-                {phoneError && <p id="pos-phone-error" role="alert" className="pos-error text-sm">Enter a phone number to create the order.</p>}
+                {customerPhone.trim() && <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
+                  Customer agrees to a WhatsApp receipt and pickup alert
+                </label>}
+                {!consent && <p className="pos-muted text-sm">WhatsApp receipts require a valid mobile number and customer consent.</p>}
+                {phoneError && <p id="pos-phone-error" role="alert" className="pos-error text-sm">Enter a valid phone number or leave it blank.</p>}
               </>
             )}
             {!activeOrder && taxRate > 0 && (
-              <p className="pos-muted text-xs">
-                Subtotal {formatCurrency(customerPanelTotal.subtotal, currency)} · Tax ({taxRate}%) {formatCurrency(customerPanelTotal.taxAmount, currency)}
-              </p>
+              <dl className="pos-breakdown">
+                <dt>Subtotal</dt><dd>{formatCurrency(customerPanelTotal.subtotal, currency)}</dd>
+                <dt>Tax ({taxRate}%)</dt><dd>{formatCurrency(customerPanelTotal.taxAmount, currency)}</dd>
+              </dl>
             )}
             <div className="pos-total">
               <span>Total</span>
               <strong>{total}</strong>
             </div>
+            {activeOrder?.paymentStatus === PaymentStatus.PAID && (
+              <p className="pos-paid" data-tone="success">
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" />
+                </svg>
+                Payment recorded
+              </p>
+            )}
+            {activeOrder && <CashSummary order={activeOrder} currency={currency} />}
             {!activeOrder && (
               <>
                 {orderApprovalMode === 'REQUIRES_APPROVAL' && <p className="pos-muted text-xs">Staff approval required before kitchen</p>}
-                <button type="button" className="pos-button pos-primary w-full" onClick={handleCreateOrder} disabled={submitting || !cart.length}>
+                <button type="button" className="pos-button pos-primary w-full" onClick={() => { if (validateCart()) setServiceOpen(true); }} disabled={submitting || !cart.length}>
                   {submitting ? 'Creating order…' : 'Create order'}
                 </button>
               </>
@@ -945,8 +941,11 @@ export default function PosPage() {
                 {orderAction === 'approve' ? 'Approving…' : 'Approve & Send'}
               </button>
             )}
+            {activeOrder?.checkoutMethod && <Link className="pos-button pos-primary w-full" href={'/dashboard/payments?order=' + encodeURIComponent(activeOrder.orderNumber)}>
+              Open in QR Payments
+            </Link>}
             {canMarkPaid && activeOrder && (
-              <OrderPaymentControl key={activeOrder.id} onPay={handleMarkPaid} disabled={orderAction !== null} buttonClassName="pos-button pos-primary w-full">
+              <OrderPaymentControl key={activeOrder.id} order={activeOrder} currency={currency} onPay={handleMarkPaid} disabled={orderAction !== null} buttonClassName="pos-button pos-primary w-full">
                 {orderAction === 'paid' ? 'Recording payment…' : 'Mark Paid'}
               </OrderPaymentControl>
             )}
@@ -967,6 +966,10 @@ export default function PosPage() {
       {registerOpen && (
         <ModalDialog title="Register menu" onDismiss={() => setRegisterOpen(false)}>
           <p className="font-semibold">{user.fullName}</p>
+          <div className="pos-account-links">
+            <Link href="/dashboard/whatsapp" className="pos-button">WhatsApp inbox</Link>
+            <Link href="/account-security" className="pos-button">Account security</Link>
+          </div>
           <p className="pos-badge mt-1" data-tone={isConnected ? 'success' : 'warning'}>{isConnected ? 'Live updates on' : 'Live updates off'}</p>
           <fieldset className="my-4">
             <legend className="mb-2 text-sm font-semibold">Register theme</legend>
@@ -978,6 +981,7 @@ export default function PosPage() {
               ))}
             </div>
           </fieldset>
+          {user.role !== UserRole.KITCHEN && <WhatsAppSoundSettings {...whatsappAlert} />}
           <ShiftNavigation role={user.role} />
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className="pos-button" disabled={submitting || orderAction !== null} onClick={() => {
@@ -998,6 +1002,11 @@ export default function PosPage() {
         </ModalDialog>
       )}
 
+      {pendingOpen && <PendingPayments currency={currency} onDismiss={() => setPendingOpen(false)}
+        onUpdated={updated => {
+          setActiveOrder(current => current?.id === updated.id ? updated : current);
+          setLookupResults(current => current.map(row => row.id === updated.id ? updated : row));
+        }} />}
       {lookupOpen && (
         <ModalDialog title="Find order" onDismiss={() => setLookupOpen(false)}>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Look up by">
@@ -1030,8 +1039,8 @@ export default function PosPage() {
                 <li key={order.id}>
                   <button type="button" className="pos-button pos-lookup-result" onClick={() => handleSelectOrder(order)}>
                     <span className="min-w-0 break-words">
-                      <strong className="block">{order.orderNumber}</strong>
-                      <span className="pos-muted block text-xs">{order.customerName} · {order.customerPhone}</span>
+                      <strong className="block">{order.orderNumber} · {order.source === 'QR' ? 'QR' : 'Cashier'}</strong>
+                      <span className="pos-muted block text-xs">{order.customerName}{order.customerPhone && ` · ${order.customerPhone}`}</span>
                       <span className="pos-muted block text-xs">
                         {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {formatCurrency(order.totalAmount, currency)}
                       </span>
@@ -1070,22 +1079,26 @@ export default function PosPage() {
         </ModalDialog>
       )}
 
-      {showTableModal && serviceMode === 'DINE_IN' && (
-        <ModalDialog title="Select table" onDismiss={() => setShowTableModal(false)}>
-          {tables.length ? (
-            <div className="grid grid-cols-2 gap-2">
-              {tables.map(table => (
-                <button key={table.id} type="button" className="pos-button" aria-pressed={selectedTableId === table.id} onClick={() => handleTableSelect(table.id)}>
-                  Table {table.tableNumber}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="pos-muted">No tables available.</p>
+      {serviceOpen && (
+        <ModalDialog title="Choose service type" onDismiss={() => setServiceOpen(false)}>
+          {tables.length > 0 && (
+            <label className="pos-label mb-4">
+              Dine-in table (optional)
+              <select ref={tableSelect} className="pos-field" defaultValue="">
+                <option value="">No table</option>
+                {tables.map(table => (
+                  <option key={table.id} value={table.id}>Table {table.tableNumber}</option>
+                ))}
+              </select>
+            </label>
           )}
-          <div className="pos-dialog-actions">
-            <button type="button" className="pos-button" onClick={() => handleTableSelect('')}>No table</button>
-            <button type="button" className="pos-button pos-primary" onClick={() => setShowTableModal(false)}>Done</button>
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" className="pos-button pos-primary" onClick={() => handleCreateOrder('DINE_IN')}>
+              Dine In
+            </button>
+            <button type="button" className="pos-button pos-primary" onClick={() => handleCreateOrder('TAKEAWAY')}>
+              Take Away
+            </button>
           </div>
         </ModalDialog>
       )}

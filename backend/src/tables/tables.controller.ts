@@ -8,7 +8,6 @@ import {
   Delete,
   UseGuards,
   Res,
-  Req,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { TablesService } from './tables.service';
@@ -28,8 +27,8 @@ export class TablesController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
-  create(@Body() createTableDto: CreateTableDto, @Req() req: any) {
-    return this.tablesService.create(createTableDto, req);
+  create(@Body() createTableDto: CreateTableDto) {
+    return this.tablesService.create(createTableDto);
   }
 
   @Get()
@@ -58,6 +57,7 @@ export class TablesController {
 
     // Serve the QR code image directly
     res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
     res.sendFile(qrCodePath);
   }
 
@@ -78,18 +78,25 @@ export class TablesController {
     res.download(qrCodePath, `table-${table.tableNumber}-qr.png`);
   }
 
+  @Post('regenerate-active-qr')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  regenerateActive() {
+    return this.tablesService.regenerateAll();
+  }
+
   @Post(':id/regenerate-qr')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
-  regenerateQRCode(@Param('id') id: string, @Req() req: any) {
-    return this.tablesService.regenerateQRCode(id, req);
+  regenerateQRCode(@Param('id') id: string) {
+    return this.tablesService.regenerateQRCode(id);
   }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
-  update(@Param('id') id: string, @Body() updateTableDto: UpdateTableDto, @Req() req: any) {
-    return this.tablesService.update(id, updateTableDto, req);
+  update(@Param('id') id: string, @Body() updateTableDto: UpdateTableDto) {
+    return this.tablesService.update(id, updateTableDto);
   }
 
   @Patch(':id/toggle-active')

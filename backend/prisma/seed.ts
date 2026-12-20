@@ -1,5 +1,4 @@
-import { PrismaClient, UserRole, Language } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import { PrismaClient, Language } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const MENU_CATEGORIES = {
@@ -13,168 +12,6 @@ const MENU_CATEGORIES = {
 
 async function main() {
   console.log('Starting database seeding...');
-
-  // Create default admin user
-  const adminPlain = 'Admin123!';
-  const hashedPassword = await bcrypt.hash(adminPlain, 10);
-
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@cafe.com' },
-    update: { password: hashedPassword },
-    create: {
-      email: 'admin@cafe.com',
-      password: hashedPassword,
-      fullName: 'Admin User',
-      role: UserRole.ADMIN,
-      isActive: true,
-    },
-  });
-
-  console.log(`✓ Created admin user: ${admin.email}`);
-
-  // Create default manager user
-  const managerPlain = 'Manager123!';
-  const managerPassword = await bcrypt.hash(managerPlain, 10);
-  const manager = await prisma.user.upsert({
-    where: { email: 'manager@cafe.com' },
-    update: { password: managerPassword },
-    create: {
-      email: 'manager@cafe.com',
-      password: managerPassword,
-      fullName: 'Manager User',
-      role: UserRole.MANAGER,
-      isActive: true,
-    },
-  });
-
-  console.log(`✓ Created manager user: ${manager.email}`);
-
-  // Create default staff user
-  const staffPlain = 'Staff123!';
-  const staffPassword = await bcrypt.hash(staffPlain, 10);
-  const staff = await prisma.user.upsert({
-    where: { email: 'staff@cafe.com' },
-    update: { password: staffPassword },
-    create: {
-      email: 'staff@cafe.com',
-      password: staffPassword,
-      fullName: 'Staff User',
-      role: UserRole.STAFF,
-      isActive: true,
-    },
-  });
-
-  console.log(`✓ Created staff user: ${staff.email}`);
-
-  // Create default kitchen user
-  const kitchenPlain = 'Kitchen123!';
-  const kitchenPassword = await bcrypt.hash(kitchenPlain, 10);
-  const kitchen = await prisma.user.upsert({
-    where: { email: 'kitchen@cafe.com' },
-    update: { password: kitchenPassword },
-    create: {
-      email: 'kitchen@cafe.com',
-      password: kitchenPassword,
-      fullName: 'Kitchen User',
-      role: UserRole.KITCHEN,
-      isActive: true,
-    },
-  });
-
-  console.log(`✓ Created kitchen user: ${kitchen.email}`);
-
-  // Create demo (read-only) users
-  const demoAdminPlain = 'DemoAdmin123!';
-  const demoAdminPassword = await bcrypt.hash(demoAdminPlain, 10);
-  const demoAdmin = await prisma.user.upsert({
-    where: { email: 'demo-admin@cafe.com' },
-    update: {
-      password: demoAdminPassword,
-      fullName: 'Demo Admin',
-      role: UserRole.ADMIN,
-      isActive: true,
-      isDemo: true,
-    },
-    create: {
-      email: 'demo-admin@cafe.com',
-      password: demoAdminPassword,
-      fullName: 'Demo Admin',
-      role: UserRole.ADMIN,
-      isActive: true,
-      isDemo: true,
-    },
-  });
-
-  console.log(`✓ Created demo admin user: ${demoAdmin.email}`);
-
-  const demoStaffPlain = 'DemoStaff123!';
-  const demoStaffPassword = await bcrypt.hash(demoStaffPlain, 10);
-  const demoStaff = await prisma.user.upsert({
-    where: { email: 'demo-staff@cafe.com' },
-    update: {
-      password: demoStaffPassword,
-      fullName: 'Demo Staff',
-      role: UserRole.STAFF,
-      isActive: true,
-      isDemo: true,
-    },
-    create: {
-      email: 'demo-staff@cafe.com',
-      password: demoStaffPassword,
-      fullName: 'Demo Staff',
-      role: UserRole.STAFF,
-      isActive: true,
-      isDemo: true,
-    },
-  });
-
-  console.log(`✓ Created demo staff user: ${demoStaff.email}`);
-
-  const demoManagerPlain = 'DemoManager123!';
-  const demoManagerPassword = await bcrypt.hash(demoManagerPlain, 10);
-  const demoManager = await prisma.user.upsert({
-    where: { email: 'demo-manager@cafe.com' },
-    update: {
-      password: demoManagerPassword,
-      fullName: 'Demo Manager',
-      role: UserRole.MANAGER,
-      isActive: true,
-      isDemo: true,
-    },
-    create: {
-      email: 'demo-manager@cafe.com',
-      password: demoManagerPassword,
-      fullName: 'Demo Manager',
-      role: UserRole.MANAGER,
-      isActive: true,
-      isDemo: true,
-    },
-  });
-
-  console.log(`✓ Created demo manager user: ${demoManager.email}`);
-
-  const demoKitchenPlain = 'DemoKitchen123!';
-  const demoKitchenPassword = await bcrypt.hash(demoKitchenPlain, 10);
-  const demoKitchen = await prisma.user.upsert({
-    where: { email: 'demo-kitchen@cafe.com' },
-    update: {
-      password: demoKitchenPassword,
-      fullName: 'Demo Kitchen',
-      role: UserRole.KITCHEN,
-      isActive: true,
-      isDemo: true,
-    },
-    create: {
-      email: 'demo-kitchen@cafe.com',
-      password: demoKitchenPassword,
-      fullName: 'Demo Kitchen',
-      role: UserRole.KITCHEN,
-      isActive: true,
-      isDemo: true,
-    },
-  });
-
-  console.log(`✓ Created demo kitchen user: ${demoKitchen.email}`);
 
   // Create default settings
   const settings = await prisma.settings.findFirst();
@@ -404,16 +241,7 @@ async function main() {
   console.log(`✓ Ensured ${tables.length} tables`);
 
   console.log('\n✅ Database seeding completed successfully!');
-  console.log('\nDefault Users:');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('Admin:   admin@cafe.com / Admin123!');
-  console.log('Staff:   staff@cafe.com / Staff123!');
-  console.log('Kitchen: kitchen@cafe.com / Kitchen123!');
-  console.log('\nRead-only Demo Users:');
-  console.log('Demo Admin:   demo-admin@cafe.com / DemoAdmin123!');
-  console.log('Demo Staff:   demo-staff@cafe.com / DemoStaff123!');
-  console.log('Demo Kitchen: demo-kitchen@cafe.com / DemoKitchen123!');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+
 }
 
 main()

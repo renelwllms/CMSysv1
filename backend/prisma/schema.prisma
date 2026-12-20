@@ -39,6 +39,9 @@ enum ShiftStatus {
 
 // Order status
 enum OrderStatus {
+  AWAITING_PAYMENT
+  EXPIRED
+  READY
   PENDING           // Waiting for payment
   PAID              // Payment confirmed
   PENDING_APPROVAL  // Waiting for staff approval (new)
@@ -83,6 +86,10 @@ model User {
 
   // Relations
   orders    Order[]  @relation("StaffOrders")
+  authGrants AuthGrant[]
+  totpSecret String?
+  totpCounter BigInt?
+  recoveryCodes String[] @default([])
 }
 
 model Staff {
@@ -164,6 +171,7 @@ model MenuItem {
   isAvailable Boolean      @default(true)
   isActive    Boolean      @default(true)
   sizes       Json?
+  modifiers   Json?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -189,15 +197,39 @@ model Table {
 
 // Customer Orders
 model Order {
+  source String @default("CASHIER")
   id              String        @id @default(uuid())
   orderNumber     String        @unique // e.g., "ORD-20250105-001"
   customerName    String
-  customerPhone   String        // WhatsApp number
+  customerPhone   String?       // WhatsApp number
   language        Language      @default(ENGLISH)
   status          OrderStatus   @default(PENDING)
   paymentStatus   PaymentStatus @default(PENDING)
   totalAmount     Decimal       @db.Decimal(10, 2)
   notes           String?
+
+  // QR checkout
+  checkoutKey     String?       @unique
+  checkoutDigest  String?
+  checkoutMethod  String?
+  checkoutDetails Json?
+  expiresAt       DateTime?
+  activePaymentUntil DateTime?
+  proofReviewUntil DateTime?
+  proofRejection  String?
+  readyAt         DateTime?
+  checkoutSubtotal Decimal?     @db.Decimal(10, 2)
+  checkoutTax      Decimal?     @db.Decimal(10, 2)
+  checkoutService  Decimal?     @db.Decimal(10, 2)
+  checkoutDiscount Decimal?     @db.Decimal(10, 2)
+  consentStatus    String?
+  consentAt        DateTime?
+  consentVersion   String?
+  receiptNumber    String?      @unique
+  cashierName      String?
+  checkoutProofs   CheckoutProof[]
+  checkoutEvents   CheckoutEvent[]
+  checkoutMessages CheckoutMessage[]
 
   // For cake orders
   isCakeOrder     Boolean       @default(false)
@@ -210,6 +242,7 @@ model Order {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   paidAt          DateTime?
+  kitchenEnteredAt DateTime?
   cookingStartedAt DateTime?
   completedAt     DateTime?
   autoCleared     Boolean       @default(false)
@@ -227,6 +260,7 @@ model Order {
   table           Table?        @relation(fields: [tableId], references: [id])
   staffId         String?
   staff           User?         @relation("StaffOrders", fields: [staffId], references: [id])
+  printJobs       KitchenPrintJob[]
   orderItems      OrderItem[]
   payments        Payment[]
 
@@ -235,6 +269,7 @@ model Order {
   @@index([paymentStatus])
   @@index([createdAt])
   @@index([customerPhone])
+  @@index([status, expiresAt])
 }
 
 // Order Items (products in an order)
@@ -245,6 +280,7 @@ model OrderItem {
   subtotal   Decimal  @db.Decimal(10, 2)
   notes      String?
   sizeLabel  String?
+  productSnapshot Json?
 
   // Relations
   orderId    String
@@ -263,6 +299,9 @@ model Payment {
   id            String        @id @default(uuid())
   amount        Decimal       @db.Decimal(10, 2)
   paymentMethod String        // QRIS, BANK_TRANSFER, CASH
+  cashierId     String?
+  cashTendered  Decimal?      @db.Decimal(10, 2)
+  changeDue     Decimal?      @db.Decimal(10, 2)
   paymentProof  String?       // File path for proof
   notes         String?
   status        PaymentStatus @default(PENDING)
@@ -379,4 +418,226 @@ model WhatsAppLog {
   createdAt          DateTime                 @default(now())
 
   @@index([direction])
+}
+
+
+model AuthGrant {
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       String
+  expiresAt  DateTime
+  secret     String?
+  attempts   Int      @default(0)
+  freshUntil DateTime?
+
+  @@index([userId, kind])
+  @@index([expiresAt])
+}
+
+model ContactRequest {
+  id          String   @id @default(uuid())
+  kind        String
+  name        String
+  email       String
+  phone       String?
+  company     String?
+  message     String
+  createdAt   DateTime @default(now())
+  sentAt      DateTime?
+  attempts    Int      @default(0)
+  nextAttempt DateTime @default(now())
+
+  @@index([sentAt, nextAttempt])
+}
+
+model ContactRateLimit {
+  key       String   @id
+  count     Int      @default(1)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model KitchenStation {
+  id         String    @id @default(uuid())
+  name       String
+  createdBy  String
+  codeHash   String?   @unique
+  deviceHash String?   @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  pairedAt   DateTime?
+  lastSeenAt DateTime?
+}
+
+model KitchenStationAction {
+  id        String   @id @default(uuid())
+  stationId String
+  orderId   String
+  status    String
+  createdAt DateTime @default(now())
+}
+
+model KitchenPrinter {
+  destination String @unique @default("KITCHEN")
+  id              Int      @id @default(1)
+  enabled         Boolean  @default(false)
+  agentHash       String?
+  lastSeenAt      DateTime?
+  testedAt        DateTime?
+}
+
+model KitchenPrintJob {
+  destination String @default("KITCHEN")
+  ticketType String @default("PREPARATION")
+  id          String    @id @default(uuid())
+  orderId     String?
+  order       Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  originalKey String?   @unique
+  kind        String
+  ticket      String
+  requestedBy String?
+  state       String    @default("QUEUED")
+  createdAt   DateTime  @default(now())
+  availableAt DateTime @default(now())
+  leaseUntil  DateTime?
+  claimHash   String?
+  attempts    Int       @default(0)
+
+  @@index([state, availableAt])
+}
+
+model WhatsAppConversation {
+  id                 String   @id @default(uuid())
+  businessAccountId  String
+  phoneNumberId      String
+  customerWaId       String
+  customerName       String?
+  lastInboundAt      DateTime
+  lastActivityAt     DateTime
+  messages           WhatsAppInboxMessage[]
+
+  @@unique([businessAccountId, phoneNumberId, customerWaId])
+  @@index([businessAccountId, phoneNumberId, lastActivityAt])
+}
+
+model WhatsAppInboxMessage {
+  id              String                    @id @default(uuid())
+  conversationId  String
+  conversation    WhatsAppConversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction       WhatsAppMessageDirection
+  providerId      String?                   @unique
+  clientId        String?                   @unique
+  staffId         String?
+  kind            String
+  body            String?
+  state           String
+  occurredAt      DateTime                  @default(now())
+
+  @@index([conversationId, occurredAt, id])
+}
+
+model CheckoutSettings {
+  readyMessagesEnabled Boolean @default(false)
+  templateReadyId String @default("octopus_order_ready")
+  templateReadyEn String @default("octopus_order_ready")
+  id                      Int     @id @default(1)
+  enabled                 Boolean @default(false)
+  counterEnabled          Boolean @default(true)
+  qrisEnabled             Boolean @default(false)
+  transferEnabled         Boolean @default(false)
+  proofUploadsEnabled     Boolean @default(true)
+  expiryMinutes           Int     @default(30)
+  reviewMinutes           Int     @default(30)
+  qrisAssetId             String?
+  counterId               String?
+  counterEn               String?
+  qrisId                  String?
+  qrisEn                  String?
+  transferId              String?
+  transferEn              String?
+  orderMessagesEnabled    Boolean @default(false)
+  receiptMessagesEnabled  Boolean @default(false)
+  kitchenSound            Boolean @default(true)
+  cashierSound            Boolean @default(true)
+  receiptAccent           String  @default("#492477")
+  receiptLogoAssetId     String?
+  receiptBusinessName     String?
+  trayId                  String?
+  trayEn                  String?
+  templateCounterId       String  @default("octopus_order_counter")
+  templateCounterEn       String  @default("octopus_order_counter")
+  templateQrisId          String  @default("octopus_order_qris")
+  templateQrisEn          String  @default("octopus_order_qris")
+  templateTransferId      String  @default("octopus_order_transfer")
+  templateTransferEn      String  @default("octopus_order_transfer")
+  templateReceiptId       String  @default("octopus_payment_receipt")
+  templateReceiptEn       String  @default("octopus_payment_receipt")
+}
+
+model CheckoutQrisAsset {
+  id        String   @id @default(uuid())
+  png       Bytes
+  createdAt DateTime @default(now())
+}
+
+model CheckoutProof {
+  id           String   @id @default(uuid())
+  orderId      String?
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  source       String
+  providerId   String?  @unique
+  sender       String?
+  fingerprint  String
+  mime         String
+  content      Bytes
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+
+  @@unique([orderId, fingerprint])
+  @@index([status, createdAt])
+}
+
+model CheckoutEvent {
+  id        String   @id @default(uuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actorId   String?
+  action    String
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model CheckoutInbound {
+  id            String    @id
+  businessId    String
+  phoneNumberId String
+  sender        String
+  contextId     String?
+  mediaId       String
+  state         String    @default("QUEUED")
+  attempts      Int       @default(0)
+  nextAttempt   DateTime  @default(now())
+
+  @@index([state, nextAttempt])
+}
+
+model CheckoutMessage {
+  id            String    @id @default(uuid())
+  orderId       String
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  kind          String
+  status        String    @default("QUEUED")
+  providerId    String?   @unique
+  phoneNumberId String?
+  businessId    String?
+  attempts      Int       @default(0)
+  nextAttempt   DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([orderId, kind])
+  @@index([status, nextAttempt])
 }

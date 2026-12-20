@@ -24,6 +24,7 @@ type MenuItemFormState = {
   stockQty: string;
   isAvailable: boolean;
   sizes: { label: string; price: string }[];
+  modifiers: { label: string; price: string }[];
 };
 
 const DEFAULT_CATEGORIES = Object.values(MenuCategory) as string[];
@@ -61,6 +62,7 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
     imageUrl: '',
     stockQty: '',
     isAvailable: true,
+    modifiers: [],
     sizes: [] as { label: string; price: string }[],
   });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -85,6 +87,7 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
         imageUrl: item.imageUrl || '',
         stockQty: item.stockQty?.toString() || '',
         isAvailable: item.isAvailable,
+        modifiers: (item.modifiers ?? []).map(option => ({ label: option.label, price: String(option.price) })),
         sizes: (item.sizes || []).map((s) => ({ label: s.label, price: s.price.toString() })),
       });
       // Set existing image as preview
@@ -180,6 +183,11 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
         return;
       }
 
+      if (formData.modifiers.some(option => !option.label.trim() || !option.price.trim() ||
+        !Number.isFinite(Number(option.price)) || Number(option.price) < 0)) {
+        setError('Enter a name and a non-negative price for each modifier.');
+        return;
+      }
       if (formData.sizes.length > 0 && cleanedSizes.length === 0) {
         setError('Please provide both label and price for at least one size.');
         setLoading(false);
@@ -187,6 +195,10 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
       }
 
       const formDataToSend = new FormData();
+      formDataToSend.append('modifiers', JSON.stringify(formData.modifiers.map(option => ({
+        label: option.label.trim(), price: Number(option.price),
+      }))));
+
       formDataToSend.append('name', formData.name);
       if (formData.nameId) formDataToSend.append('nameId', formData.nameId);
       formDataToSend.append('category', formData.category);
@@ -345,6 +357,29 @@ export default function MenuItemForm({ item, onClose, onSuccess }: MenuItemFormP
           </div>
 
           {/* Sizes */}
+          <fieldset className="space-y-2">
+            <legend className="font-semibold">QR order modifiers</legend>
+            {formData.modifiers.map((option, index) => <div key={index} className="grid gap-2 sm:grid-cols-3">
+              <label className="grid gap-1">Name
+                <input className="min-h-11 rounded border px-2" value={option.label} maxLength={80} onChange={event => {
+                  const label = event.target.value;
+                  setFormData(current => ({ ...current, modifiers: current.modifiers.map((value, i) => i === index ? { ...value, label } : value) }));
+                }} />
+              </label>
+              <label className="grid gap-1">Extra price
+                <input className="min-h-11 rounded border px-2" type="number" min="0" step="0.01" value={option.price} onChange={event => {
+                  const price = event.target.value;
+                  setFormData(current => ({ ...current, modifiers: current.modifiers.map((value, i) => i === index ? { ...value, price } : value) }));
+                }} />
+              </label>
+              <button type="button" className="brew-button brew-button--secondary self-end" onClick={() =>
+                setFormData(current => ({ ...current, modifiers: current.modifiers.filter((_, i) => i !== index) }))}>Remove Modifier</button>
+            </div>)}
+            <button type="button" className="brew-button brew-button--secondary" disabled={formData.modifiers.length >= 12}
+              onClick={() => setFormData(current => ({ ...current, modifiers: [...current.modifiers, { label: '', price: '0' }] }))}>
+              Add Modifier
+            </button>
+          </fieldset>
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="block text-sm font-medium text-gray-700">

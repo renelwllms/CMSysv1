@@ -1,9 +1,17 @@
 import axios from '../lib/axios';
-import { AuthResponse, LoginCredentials, User } from '../types';
+import { LoginCredentials, User } from '../types';
+
+export type AuthChallenge = { type: 'verify' } | { type: 'setup'; secret: string; qrCode: string };
+export type LoginResult = { user: User } | { challenge: AuthChallenge };
 
 export const authService = {
-  async login(credentials: LoginCredentials): Promise<{ user: User }> {
-    const { data } = await axios.post<{ user: User }>('/auth/login', credentials);
+  async login(credentials: LoginCredentials): Promise<LoginResult> {
+    const { data } = await axios.post<LoginResult>('/auth/login', credentials);
+    return data;
+  },
+
+  async verify(code: string, remember: boolean): Promise<{ user: User; recoveryCodes?: string[] }> {
+    const { data } = await axios.post('/auth/verify', { code, remember });
     return data;
   },
 

@@ -3,8 +3,12 @@
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { ConfirmAction } from '@/components/ConfirmAction';
 import { tablesService } from '@/services/tables.service';
 import { Table } from '@/types';
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!));
 
 export default function TablesManagementPage() {
   const { user, isLoading } = useAuth();
@@ -16,6 +20,10 @@ export default function TablesManagementPage() {
   const [selectedTable, setSelectedTable] = useState<Table | null>(null);
   const [showQRModal, setShowQRModal] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+
+  const [confirmBatch, setConfirmBatch] = useState(false);
+  const [batchPending, setBatchPending] = useState(false);
+  const [batchMessage, setBatchMessage] = useState('');
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -87,6 +95,40 @@ export default function TablesManagementPage() {
     }
   };
 
+  const handleRegenerateActive = async () => {
+    setBatchPending(true);
+    setBatchMessage('');
+    try {
+      const codes = await tablesService.regenerateActiveQR();
+      if (!codes.length) {
+        setBatchMessage('There are no active tables to print.');
+        return;
+      }
+      const cards = codes.map(code => `<article><h2>Table ${escapeHtml(code.tableNumber)}</h2>
+<img src="${escapeHtml(code.image)}" alt="Table ordering QR"><p>Scan to order</p>
+<p class="check">☐ Sign replaced and scanned · ${escapeHtml(new URL(code.orderUrl).hostname)}</p></article>`).join('');
+      const sheet = `<!doctype html><html lang="en"><meta charset="utf-8"><title>BrewPoint table QR cards</title>
+<style>body{font:16px system-ui;color:#182a21;margin:1.4rem}main{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem}
+article{break-inside:avoid;text-align:center;border:1px solid #999;padding:.75rem}h2,p{margin:.35rem}img{width:42mm;height:42mm}
+.check{font-size:12px}@media print{button,.instructions{display:none}}</style>
+<h1>BrewPoint table QR cards</h1><p class="instructions">Print this sheet. Replace and scan each sign at its table before opening.</p>
+<button type="button" onclick="window.print()">Print cards</button><main>${cards}</main></html>`;
+      const url = URL.createObjectURL(new Blob([sheet], { type: 'text/html' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'BrewPoint-Table-QR-Cards.html';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBatchMessage(`${codes.length} active table QR codes regenerated. Open the downloaded sheet to print the cards.`);
+      await loadTables();
+    } catch {
+      setBatchMessage('Could not regenerate the active table QR codes. Please try again.');
+    } finally {
+      setBatchPending(false);
+      setConfirmBatch(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     try {
       await tablesService.delete(id);
@@ -146,6 +188,16 @@ export default function TablesManagementPage() {
       </nav>
 
       <main className="brew-content">
+        {user.role === 'ADMIN' && <div className="mb-5 space-y-2">
+          <button type="button" className="brew-button" disabled={batchPending} onClick={() => setConfirmBatch(true)}>
+            Regenerate and print active table QRs
+          </button>
+          {batchMessage && <p role="status">{batchMessage}</p>}
+        </div>}
+        {confirmBatch && <ConfirmAction title="Regenerate active table QR codes"
+          description="This creates a printable set for the active tables. Keep existing signs in place until you have the new set ready."
+          confirmLabel="Regenerate QR codes" pendingLabel="Regenerating…" onCancel={() => setConfirmBatch(false)}
+          onConfirm={() => void handleRegenerateActive()} pending={batchPending} />}
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <div className="bg-white p-6 rounded-lg shadow-sm">
@@ -207,7 +259,7 @@ export default function TablesManagementPage() {
                   <div className="mb-4 flex justify-center">
                     <div className="bg-gray-100 p-4 rounded-lg">
                       <img
-                        src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/tables/${table.id}/qr-code`}
+                        src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/tables/${table.id}/qr-code?v=${encodeURIComponent(table.qrCode ?? '')}`}
                         alt={`QR Code for Table ${table.tableNumber}`}
                         className="w-32 h-32"
                         onError={(e) => {

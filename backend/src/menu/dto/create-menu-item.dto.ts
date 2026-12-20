@@ -6,6 +6,10 @@ import {
   Min,
   IsBoolean,
   IsArray,
+  ArrayMaxSize,
+  ArrayUnique,
+  MaxLength,
+  Max,
   ValidateNested,
   ValidateIf,
 } from 'class-validator';
@@ -19,6 +23,15 @@ class MenuSizeDto {
   @IsNumber()
   @Type(() => Number)
   @Min(0)
+  price: number;
+}
+
+class MenuModifierDto {
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString() @IsNotEmpty() @MaxLength(80)
+  label: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99_999_999.99)
   price: number;
 }
 
@@ -91,4 +104,18 @@ export class CreateMenuItemDto {
   @ValidateNested({ each: true })
   @Type(() => MenuSizeDto)
   sizes?: MenuSizeDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @ArrayUnique((option: MenuModifierDto) => option?.label)
+  @Transform(({ value }) => {
+    let options = value;
+    if (typeof value === 'string') {
+      try { options = JSON.parse(value); } catch { return value; }
+    }
+    return Array.isArray(options) ? options.map(option => plainToInstance(MenuModifierDto, option)) : options;
+  })
+  @ValidateNested({ each: true })
+  modifiers?: MenuModifierDto[];
 }

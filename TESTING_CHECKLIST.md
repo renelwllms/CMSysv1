@@ -17,9 +17,9 @@ Use this checklist to verify all features are working correctly.
 ## 1. Authentication Tests
 
 ### Login Tests
-- [ ] Login with admin credentials (admin@cafe.com / Admin123!)
-- [ ] Login with staff credentials (staff@cafe.com / Staff123!)
-- [ ] Login with kitchen credentials (kitchen@cafe.com / Kitchen123!)
+- [ ] Sign in with a named administrator and authenticator
+- [ ] Sign in with a named staff account and authenticator
+- [ ] Sign in with a named kitchen account or pair a Kitchen Display
 - [ ] Login fails with wrong password
 - [ ] Login fails with non-existent email
 - [ ] Save access token for subsequent tests

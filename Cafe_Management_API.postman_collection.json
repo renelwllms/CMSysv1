@@ -22,26 +22,12 @@
       "item": [
         {
           "name": "Login - Admin",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code === 200) {",
-                  "    const response = pm.response.json();",
-                  "    pm.collectionVariables.set('accessToken', response.accessToken);",
-                  "    console.log('Token saved:', response.accessToken);",
-                  "}"
-                ]
-              }
-            }
-          ],
           "request": {
             "method": "POST",
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@cafe.com\",\n  \"password\": \"Admin123!\"\n}",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -62,7 +48,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"staff@cafe.com\",\n  \"password\": \"Staff123!\"\n}",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -83,7 +69,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"kitchen@cafe.com\",\n  \"password\": \"Kitchen123!\"\n}",
+              "raw": "{\n  \"email\": \"{{kitchenEmail}}\",\n  \"password\": \"{{kitchenPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -94,6 +80,24 @@
               "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
               "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Verify staff authenticator",
+          "request": {
+            "method": "POST",
+            "description": "Complete a named staff login. Keep the authentication cookies in Postman and use a new authenticator code for each verification.",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{authenticatorCode}}\",\n  \"remember\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "verify"]
             }
           }
         },

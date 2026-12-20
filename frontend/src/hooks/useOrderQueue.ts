@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
+import type { Socket } from 'socket.io-client';
 import type { Order } from '@/types';
 
 const orderEvents = ['order:created', 'order:statusChanged', 'order:paymentUpdated', 'order:deleted'];
-const emptyOrders: Order[] = [];
+const kitchenEvents = ['kitchen:changed'];
+const emptyOrders: never[] = [];
 
-export function useOrderQueue(
+export function useOrderQueue<T = Order>(
   enabled: boolean,
-  fetchOrders: (signal: AbortSignal) => Promise<Order[]>,
-  onSuccess?: (orders: Order[]) => void,
+  fetchOrders: (signal: AbortSignal) => Promise<T[]>,
+  onSuccess?: (orders: T[]) => void,
+  station?: { socket: Socket | null; connected: boolean },
 ) {
-  const { socket, isConnected } = useSocket();
-  const [snapshot, setSnapshot] = useState<{ orders: Order[]; updatedAt: Date } | null>(null);
+  const staffSocket = useSocket();
+  const socket = station ? station.socket : staffSocket.socket;
+  const isConnected = station ? station.connected : staffSocket.isConnected;
+  const pollOffline = Boolean(station);
+  const events = station ? kitchenEvents : orderEvents;
+  const [snapshot, setSnapshot] = useState<{ orders: T[]; updatedAt: Date } | null>(null);
   const [hasError, setHasError] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const currentRequest = useRef<AbortController | null>(null);
@@ -67,13 +74,19 @@ export function useOrderQueue(
       timer = setTimeout(() => { void refresh(false); }, 100);
     };
 
-    for (const event of orderEvents) socket.on(event, scheduleRefresh);
+    for (const event of events) socket.on(event, scheduleRefresh);
     scheduleRefresh();
     return () => {
       clearTimeout(timer);
-      for (const event of orderEvents) socket.off(event, scheduleRefresh);
+      for (const event of events) socket.off(event, scheduleRefresh);
     };
-  }, [enabled, socket, isConnected, refresh]);
+  }, [enabled, socket, isConnected, refresh, events]);
+
+  useEffect(() => {
+    if (!enabled || isConnected || !pollOffline) return;
+    const timer = setInterval(() => { void refresh(false); }, 12_000);
+    return () => clearInterval(timer);
+  }, [enabled, isConnected, pollOffline, refresh]);
 
   return {
     orders: snapshot?.orders ?? emptyOrders,

@@ -24,6 +24,9 @@ export enum ShiftStatus {
 }
 
 export enum OrderStatus {
+  AWAITING_PAYMENT = 'AWAITING_PAYMENT',
+  EXPIRED = 'EXPIRED',
+  READY = 'READY',
   PENDING = 'PENDING',
   PAID = 'PAID',
   PENDING_APPROVAL = 'PENDING_APPROVAL',
@@ -86,6 +89,7 @@ export interface MenuItem {
   isAvailable: boolean;
   stockQty?: number;
   sizes?: Array<{ label: string; price: number }>;
+  modifiers?: Array<{ label: string; price: number }>;
   createdAt: string;
   updatedAt: string;
 }
@@ -156,10 +160,14 @@ export interface OrderItem {
 }
 
 export interface Order {
+  source?: 'QR' | 'CASHIER';
+  consentStatus?: string | null;
+  checkoutMethod?: 'CASH' | 'QRIS' | 'BANK_TRANSFER' | null;
+  checkoutProofs?: { id: string; source: string; mime: string }[];
   id: string;
   orderNumber: string;
   customerName: string;
-  customerPhone: string;
+  customerPhone: string | null;
   language: string;
   tableId?: string;
   table?: Table;
@@ -167,6 +175,12 @@ export interface Order {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   totalAmount: number;
+  payments?: {
+    amount: string | number;
+    status: PaymentStatus;
+    cashTendered?: string | number | null;
+    changeDue?: string | number | null;
+  }[];
   isCakeOrder: boolean;
   cakePickupDate?: string;
   cakeNotes?: string;

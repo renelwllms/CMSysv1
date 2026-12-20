@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { isAxiosError } from 'axios';
+import api from '@/lib/axios';
+import { Turnstile } from '@/components/Turnstile';
 import MarketingNav from '@/components/MarketingNav';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -116,6 +119,13 @@ const content = {
   },
 } as const;
 
+const subscribeToLocation = (callback: () => void) => {
+  window.addEventListener('popstate', callback);
+  return () => window.removeEventListener('popstate', callback);
+};
+const contactKind = () => new URLSearchParams(window.location.search).get('type') === 'demo' ? 'demo' : 'contact';
+const serverContactKind = () => 'contact' as const;
+
 export default function ContactPage() {
   const { language } = useLanguage();
   const t = content[language] ?? content.en;
@@ -127,12 +137,32 @@ export default function ContactPage() {
     message: '',
   });
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [token, setToken] = useState('');
+  const [generation, setGeneration] = useState(0);
+  const [error, setError] = useState('');
+  const requestedKind = useSyncExternalStore(subscribeToLocation, contactKind, serverContactKind);
+  const [selectedKind, setKind] = useState<'demo' | 'contact'>();
+  const kind = selectedKind ?? requestedKind;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setTimeout(() => setSubmitted(false), 5000);
-    setFormData({ name: '', email: '', phone: '', company: '', message: '' });
+    if (!token || sending) return;
+    setSending(true);
+    setError('');
+    setSubmitted(false);
+    try {
+      await api.post('/contact/requests', { ...formData, kind, token });
+      setSubmitted(true);
+      setFormData({ name: '', email: '', phone: '', company: '', message: '' });
+    } catch (err) {
+      const message = isAxiosError(err) ? err.response?.data?.message : undefined;
+      setError(typeof message === 'string' ? message : 'Your request could not be sent. Please try again.');
+    } finally {
+      setSending(false);
+      setToken('');
+      setGeneration(value => value + 1);
+    }
   };
 
   return (
@@ -151,7 +181,8 @@ export default function ContactPage() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <Link
-                href="/contact?type=demo"
+                href="#request"
+                onClick={() => setKind('demo')}
                 className="inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-8 py-3 text-base font-medium text-white shadow hover:bg-brand-strong"
               >
                 {t.hero.primaryCta}
@@ -181,7 +212,16 @@ export default function ContactPage() {
                   </p>
                 </div>
               )}
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <form id="request" onSubmit={handleSubmit} className="space-y-6">
+                {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+                <label className="block text-sm font-medium text-gray-700">
+                  {language === 'id' ? 'Topik' : 'Topic'}
+                  <select className="mt-1 block w-full rounded-md border border-gray-300 bg-white p-3"
+                    value={kind} onChange={event => setKind(event.target.value === 'demo' ? 'demo' : 'contact')}>
+                    <option value="contact">{t.form.title}</option>
+                    <option value="demo">{t.hero.primaryCta}</option>
+                  </select>
+                </label>
                 <div>
                   <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
                     {t.form.fields.name.label}
@@ -250,8 +290,10 @@ export default function ContactPage() {
                     placeholder={t.form.fields.message.placeholder}
                   />
                 </div>
+                <Turnstile onToken={setToken} generation={generation} />
                 <button
                   type="submit"
+                  disabled={!token || sending}
                   className="w-full px-6 py-3 bg-brand text-white font-medium rounded-lg hover:bg-brand-strong focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand"
                 >
                   {t.form.submit}
@@ -275,7 +317,7 @@ export default function ContactPage() {
                   </div>
                   <div className="ml-4">
                     <h3 className="text-lg font-medium text-gray-900">{t.info.emailLabel}</h3>
-                    <p className="mt-1 text-gray-600">support@edgepoint.co.nz</p>
+                    <p className="mt-1 text-gray-600"><a href="mailto:support@edgepoint.co.nz">support@edgepoint.co.nz</a></p>
                   </div>
                 </div>
 

@@ -1,0 +1,311 @@
+BREWPOINT | OCTOPUS CAFE
+WhatsApp notification setup
+===========================
+
+You will create five Utility templates in two languages. Sections 1–5
+contain the exact message bodies and sample values for all ten versions.
+
+SETUP IN META
+-------------
+1. Open WhatsApp Manager and select the café's WhatsApp Business account.
+   https://business.facebook.com/wa/manage/message-templates/
+
+2. Open Message templates and choose Create template. Select Utility.
+   Use the exact template name shown in each section. Create an Indonesian
+   version (id) and an English (US) version (en_US) under the same name.
+   Do not add a language suffix to the name.
+
+3. Choose numbered (positional) variables. Copy only the text between
+   BEGIN BODY and END BODY. Keep the numbered placeholders unchanged.
+   Enter the sample values separately when Meta requests examples.
+   The example links and bank details are fictional. BrewPoint supplies
+   the actual order link and payment details when it sends the message.
+
+4. Only octopus_payment_receipt needs an image header. Upload a sample
+   receipt with fictional customer data. Leave the header empty for the
+   other templates. No footer or buttons are needed.
+
+5. Submit each version for review. Check the approval status in Meta.
+   If a version is rejected, review the reason and keep the variable
+   order consistent with BrewPoint when editing the text.
+
+SETUP IN BREWPOINT
+------------------
+1. Sign in as an administrator at https://cms.edgepoint.co.nz/dashboard/settings
+   Open Order Settings, then QR Checkout and Receipts. Expand WhatsApp
+   template setup and sample values for a second copy of the templates.
+
+2. Match the template names in both language fields to the approved names
+   in Meta. Verify the bank account details. Before enabling QRIS, upload
+   the official merchant QRIS image under Merchant assets. It is separate
+   from the receipt image used for Meta approval.
+
+3. Keep payment proof uploads enabled for the supplied QRIS and bank
+   transfer messages. Customers can see payment details and upload proof
+   directly on the confirmation page without waiting for WhatsApp.
+
+4. Ask the server administrator to verify the WhatsApp sender, webhook
+   signature, messages subscription and delivery status callbacks.
+   The QRIS and transfer templates also invite customers to reply with
+   proof. Verify inbound proof handling with a café-controlled phone
+   before using those messages. The server flag for this feature is
+   QR_WHATSAPP_INBOUND_ENABLED=true.
+
+5. After template and receipt approval and a controlled delivery test,
+   the administrator can set QR_WHATSAPP_APPROVED=true and restart the
+   backend with the updated environment. This is a server setting.
+
+6. Under Order Settings, select the notifications you want and click
+   Save QR checkout settings.
+
+   [ ] Send WhatsApp order confirmation
+   [ ] Send WhatsApp payment receipt
+   [ ] Send WhatsApp pickup alerts
+
+7. Test with a café-controlled number. Enter the number and opt in during
+   checkout. Confirm the order message arrives. After staff verify payment,
+   check the receipt image. Mark the order ready and check the pickup alert.
+   Repeat in English. Bahasa Indonesia is the default for new sessions.
+
+   If a message is missing, check consent, the matching language approval,
+   the notification switch and delivery status. Never share access tokens,
+   app secrets or private customer order links in template examples.
+
+TEMPLATE LIBRARY
+================
+
+1. Counter payment
+------------------------------------------------
+Template name  octopus_order_counter
+Header         None
+
+[ ] Bahasa Indonesia (id)
+
+BEGIN BODY
+Halo {{1}}! Pesanan #{{2}} untuk meja {{3}} telah diterima. Total {{4}}. Metode: {{5}}.
+
+{{6}}
+
+Batas pembayaran: {{7}}. Simpan nomor pesanan dan buka status di {{8}}.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  Bayar di Kasir
+{{6}}  Bayar di kasir.
+{{7}}  12/12/2026 12.30 WIB
+{{8}}  https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token
+
+[ ] English (US) (en_US)
+
+BEGIN BODY
+Hello {{1}}! Order #{{2}} for table {{3}} has been received. Total {{4}}. Method: {{5}}.
+
+{{6}}
+
+Payment deadline: {{7}}. Keep your order number and view your order at {{8}}.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  Pay at Counter
+{{6}}  Pay at the counter.
+{{7}}  12/12/2026 12.30 WIB
+{{8}}  https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token
+
+2. QRIS payment
+------------------------------------------------
+Template name  octopus_order_qris
+Header         None
+
+[ ] Bahasa Indonesia (id)
+
+BEGIN BODY
+Halo {{1}}! Pesanan #{{2}} untuk meja {{3}} telah diterima. Total {{4}}. Metode: {{5}}.
+
+{{6}}
+
+Batas pembayaran: {{7}}. Buka QRIS resmi dan unggah bukti di {{8}}. Anda juga dapat membalas pesan ini dengan bukti pembayaran.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  QRIS
+{{6}}  Pindai QRIS dan bayar sesuai nominal.
+{{7}}  12/12/2026 12.30 WIB
+{{8}}  https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token
+
+[ ] English (US) (en_US)
+
+BEGIN BODY
+Hello {{1}}! Order #{{2}} for table {{3}} has been received. Total {{4}}. Method: {{5}}.
+
+{{6}}
+
+Payment deadline: {{7}}. Open the official QRIS and upload proof at {{8}}. You can also reply to this message with payment proof.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  QRIS
+{{6}}  Scan the QRIS and pay the exact amount.
+{{7}}  12/12/2026 12.30 WIB
+{{8}}  https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token
+
+3. Bank transfer
+------------------------------------------------
+Template name  octopus_order_transfer
+Header         None
+
+[ ] Bahasa Indonesia (id)
+
+BEGIN BODY
+Halo {{1}}! Pesanan #{{2}} untuk meja {{3}} telah diterima. Total {{4}}. Metode: {{5}}.
+
+{{6}}
+
+Batas pembayaran: {{7}}. Bank: {{8}}. Rekening: {{9}}. Pemilik: {{10}}. Gunakan nomor pesanan di atas sebagai referensi. Unggah bukti di {{11}} atau balas pesan ini dengan bukti pembayaran.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  Transfer Bank
+{{6}}  Transfer sesuai nominal.
+{{7}}  12/12/2026 12.30 WIB
+{{8}}  Bank Contoh
+{{9}}  0000000000
+{{10}}  Octopus Cafe
+{{11}}  https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token
+
+[ ] English (US) (en_US)
+
+BEGIN BODY
+Hello {{1}}! Order #{{2}} for table {{3}} has been received. Total {{4}}. Method: {{5}}.
+
+{{6}}
+
+Payment deadline: {{7}}. Bank: {{8}}. Account: {{9}}. Holder: {{10}}. Use the order number above as the transfer reference. Upload proof at {{11}} or reply to this message with payment proof.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  Bank Transfer
+{{6}}  Transfer the exact amount.
+{{7}}  12/12/2026 12.30 WIB
+{{8}}  Bank Contoh
+{{9}}  0000000000
+{{10}}  Octopus Cafe
+{{11}}  https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token
+
+4. Paid receipt
+------------------------------------------------
+Template name  octopus_payment_receipt
+Header         Image (sample receipt)
+
+[ ] Bahasa Indonesia (id)
+
+BEGIN BODY
+Halo {{1}}!
+
+Pembayaran Anda telah berhasil kami terima.
+
+Nomor Pesanan: #{{2}}
+Meja: {{3}}
+Total Pembayaran: {{4}}
+Metode Pembayaran: {{5}}
+
+Pesanan Anda sedang disiapkan.
+
+Silakan ambil pesanan Anda di area pengambilan saat nomor pesanan Anda dipanggil.
+
+Setelah selesai menikmati hidangan, mohon letakkan piring, gelas, dan peralatan makan di atas nampan, kemudian kembalikan ke area pengembalian nampan yang tersedia di dekat kasir.
+
+Terima kasih telah membantu menjaga kebersihan dan kenyamanan Octopus Cafe.
+
+Selamat menikmati!
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  Bayar di Kasir
+
+[ ] English (US) (en_US)
+
+BEGIN BODY
+Hello {{1}}!
+
+We have received your payment.
+
+Order Number: #{{2}}
+Table: {{3}}
+Payment Total: {{4}}
+Payment Method: {{5}}
+
+Your order is being prepared.
+
+Please pick up your order at the collection area when your order number is called.
+
+When you have finished your meal, please place your plates, glasses, and cutlery on the tray and return it to the tray-return area near the cashier.
+
+Thank you for helping us keep Octopus Cafe clean and comfortable.
+
+Enjoy your meal!
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+{{3}}  06
+{{4}}  Rp159.600
+{{5}}  Pay at Counter
+
+5. Ready for pickup
+------------------------------------------------
+Template name  octopus_order_ready
+Header         None
+
+[ ] Bahasa Indonesia (id)
+
+BEGIN BODY
+Halo {{1}}, pesanan #{{2}} sudah siap. Silakan ambil di konter.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+
+[ ] English (US) (en_US)
+
+BEGIN BODY
+Hello {{1}}, order #{{2}} is ready for pickup. Please collect it at the counter.
+END BODY
+
+Sample values
+{{1}}  Rani
+{{2}}  ORD-20261212-001
+
+REFERENCE
+---------
+Meta template documentation
+https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates

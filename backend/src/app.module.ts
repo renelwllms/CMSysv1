@@ -15,6 +15,8 @@ import { Module } from '@nestjs/common';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { DemoReadonlyInterceptor } from './auth/interceptors/demo-readonly.interceptor';
 import { BackupModule } from './backup/backup.module';
+import { ContactController, ContactRateGuard } from './contact/contact.controller';
+import { SystemLogsModule } from './system-logs/system-logs.module';
 import { StaffModule } from './staff/staff.module';
 
 @Module({
@@ -24,8 +26,8 @@ import { StaffModule } from './staff/staff.module';
       envFilePath: '.env',
     }),
     ThrottlerModule.forRoot([{
-      ttl: 60,
-      limit: 60,
+      ttl: 60_000,
+      limit: 240,
     }]),
     ScheduleModule.forRoot(),
     PrismaModule,
@@ -38,10 +40,12 @@ import { StaffModule } from './staff/staff.module';
     WhatsappModule,
     BackupModule,
     StaffModule,
+    SystemLogsModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, ContactController],
   providers: [
     AppService,
+    ContactRateGuard,
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,

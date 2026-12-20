@@ -68,6 +68,13 @@ export const ordersService = {
     return data;
   },
 
+  async createWalkIn(orderData: Omit<CreateOrderData, 'customerName' | 'customerPhone'> & {
+    customerName?: string; customerPhone?: string; consent?: boolean;
+  }): Promise<Order> {
+    const { data } = await axios.post<Order>('/orders/pos/walk-in', orderData);
+    return data;
+  },
+
   async create(orderData: CreateOrderData): Promise<Order> {
     const { data } = await axios.post<Order>('/orders', orderData);
     return data;
@@ -93,8 +100,8 @@ export const ordersService = {
     return data;
   },
 
-  async markAsPaid(id: string, paymentMethod: OrderPaymentMethod): Promise<Order> {
-    const { data } = await axios.patch<Order>(`/orders/${id}/mark-paid`, { paymentMethod });
+  async markAsPaid(id: string, paymentMethod: OrderPaymentMethod, cashTendered?: number): Promise<Order> {
+    const { data } = await axios.patch<Order>(`/orders/${id}/mark-paid`, { paymentMethod, cashTendered });
     return data;
   },
 

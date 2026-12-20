@@ -2,50 +2,38 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../../prisma/prisma.service';
 import { Request } from 'express';
+import { PrismaService } from '../../prisma/prisma.service';
+import { canSignIn } from '../auth.service';
 
 export interface JwtPayload {
   sub: string;
-  email: string;
-  role: string;
+  sid: string;
+  kind: 'staff';
 }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(
-    private configService: ConfigService,
-    private prisma: PrismaService,
-  ) {
-    const secret = configService.get<string>('JWT_SECRET');
-    if (!secret) {
-      throw new Error('JWT_SECRET is not set');
-    }
+  constructor(config: ConfigService, private readonly prisma: PrismaService) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
         (req: Request) => req?.cookies?.accessToken,
         ExtractJwt.fromAuthHeaderAsBearerToken(),
       ]),
+      secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
+      algorithms: ['HS256'],
       ignoreExpiration: false,
-      secretOrKey: secret,
     });
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
+    if (payload.kind !== 'staff' || !payload.sid || !payload.sub) throw new UnauthorizedException();
+    const grant = await this.prisma.authGrant.findFirst({
+      where: { id: payload.sid, userId: payload.sub, kind: 'session', expiresAt: { gt: new Date() } },
+      include: { user: true },
     });
-
-    if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
-    }
-
-    return {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role,
-      isDemo: user.isDemo,
-    };
+    if (!grant || !canSignIn(grant.user)) throw new UnauthorizedException('Staff session expired');
+    const { user } = grant;
+    return { id: user.id, email: user.email, fullName: user.fullName, role: user.role, sid: grant.id };
   }
 }

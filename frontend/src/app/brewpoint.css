@@ -48,7 +48,7 @@
 .brew-mobile-management summary { cursor: pointer; list-style: none; }
 .brew-mobile-management summary::after { content: '⌄'; color: var(--accent); }
 .brew-mobile-management nav { position: absolute; z-index: 1; inset: 100% 0 auto auto; width: min(15rem, 85vw); padding: .4rem; border: 1px solid var(--line); border-radius: 1rem; background: #fff; box-shadow: 0 12px 32px #172c2422; }
-.brew-mobile-workspaces { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .2rem; padding: .35rem .75rem .5rem; }
+.brew-mobile-workspaces { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .2rem; padding: .35rem .75rem .5rem; }
 .brew-mobile-workspaces .brew-rail-link { justify-content: center; padding-inline: .25rem; font-size: .8rem; }
 .brew-skip { position: fixed; z-index: 80; top: .5rem; left: .5rem; transform: translateY(-200%); padding: .75rem 1rem; border-radius: .7rem; color: #fff; background: #173a2c; }
 .brew-skip:focus { transform: none; }
@@ -74,6 +74,9 @@
   font-weight: 750;
   cursor: pointer;
 }
+.brew-button--secondary { color: var(--accent-strong); background: #fff; border-color: var(--line, #d6d3ca); }
+.brew-button--secondary:hover { color: var(--accent-strong); background: var(--accent-soft); }
+
 .brew-button--quiet { background: #fff; color: var(--accent-strong); border-color: var(--line, #dce4de); }
 .brew-button:disabled { opacity: .55; cursor: not-allowed; }
 .brew-workspace :is(a, button, summary, input, select, textarea):focus-visible,

@@ -7,6 +7,7 @@ import { type User, UserRole } from '@/types';
 import { shiftDestinations } from './ShiftNavigation';
 
 const stockroomLinks = [
+  { href: '/dashboard/whatsapp', label: 'WhatsApp inbox', roles: [UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF] },
   { href: '/dashboard/menu', label: 'Menu', roles: [UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF] },
   { href: '/dashboard/tables', label: 'Tables', roles: [UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF] },
   { href: '/dashboard/staff', label: 'Staff & rosters', roles: [UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF] },
@@ -51,6 +52,7 @@ export function WorkspaceShell({ user, onLogout, children }: { user: User; onLog
         </nav>
         <div className="brew-sidebar-account">
           <p>{user.fullName}</p>
+          <Link className="brew-rail-link" href="/account-security">Account security</Link>
           <button type="button" className="brew-rail-link" onClick={onLogout}>Logout</button>
         </div>
       </aside>

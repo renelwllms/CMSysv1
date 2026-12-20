@@ -8,6 +8,7 @@ export const shiftDestinations = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/pos', label: 'POS' },
   { href: '/dashboard/orders', label: 'Orders' },
+  { href: '/dashboard/payments', label: 'QR Payments' },
   { href: '/dashboard/kitchen', label: 'Kitchen' },
 ] as const;
 
@@ -17,7 +18,7 @@ export function ShiftNavigation({ role, dark = false }: { role: UserRole; dark?:
 
   return (
     <nav aria-label="Shift workspaces" className={`border-b ${dark ? 'brew-station-chrome text-slate-200' : 'border-gray-200 bg-white text-gray-700'}`}>
-      <div className="mx-auto grid max-w-7xl grid-cols-4 gap-1 px-3 py-1.5 sm:flex sm:gap-2 sm:px-6 lg:px-8">
+      <div className="mx-auto grid max-w-7xl grid-cols-5 gap-1 px-3 py-1.5 sm:flex sm:gap-2 sm:px-6 lg:px-8">
         {shiftDestinations.map(({ href, label }) => {
           const active = pathname === href || (href !== '/dashboard' && pathname?.startsWith(`${href}/`));
           const inactive = dark ? 'hover:bg-slate-800' : 'hover:bg-gray-100';

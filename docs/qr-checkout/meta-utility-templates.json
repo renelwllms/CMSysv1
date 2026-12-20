@@ -1,0 +1,268 @@
+[
+  {
+    "name": "octopus_order_counter",
+    "language": "id",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Halo {{1}}! Pesanan #{{2}} untuk meja {{3}} telah diterima. Total {{4}}. Metode: {{5}}.\n\n{{6}}\n\nBatas pembayaran: {{7}}. Simpan nomor pesanan dan buka status di {{8}}.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "Bayar di Kasir",
+              "Bayar di kasir.",
+              "12/12/2026 12.30 WIB",
+              "https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_order_counter",
+    "language": "en_US",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello {{1}}! Order #{{2}} for table {{3}} has been received. Total {{4}}. Method: {{5}}.\n\n{{6}}\n\nPayment deadline: {{7}}. Keep your order number and view your order at {{8}}.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "Pay at Counter",
+              "Pay at the counter.",
+              "12/12/2026 12.30 WIB",
+              "https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_order_qris",
+    "language": "id",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Halo {{1}}! Pesanan #{{2}} untuk meja {{3}} telah diterima. Total {{4}}. Metode: {{5}}.\n\n{{6}}\n\nBatas pembayaran: {{7}}. Buka QRIS resmi dan unggah bukti di {{8}}. Anda juga dapat membalas pesan ini dengan bukti pembayaran.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "QRIS",
+              "Pindai QRIS dan bayar sesuai nominal.",
+              "12/12/2026 12.30 WIB",
+              "https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_order_qris",
+    "language": "en_US",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello {{1}}! Order #{{2}} for table {{3}} has been received. Total {{4}}. Method: {{5}}.\n\n{{6}}\n\nPayment deadline: {{7}}. Open the official QRIS and upload proof at {{8}}. You can also reply to this message with payment proof.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "QRIS",
+              "Scan the QRIS and pay the exact amount.",
+              "12/12/2026 12.30 WIB",
+              "https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_order_transfer",
+    "language": "id",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Halo {{1}}! Pesanan #{{2}} untuk meja {{3}} telah diterima. Total {{4}}. Metode: {{5}}.\n\n{{6}}\n\nBatas pembayaran: {{7}}. Bank: {{8}}. Rekening: {{9}}. Pemilik: {{10}}. Gunakan nomor pesanan di atas sebagai referensi. Unggah bukti di {{11}} atau balas pesan ini dengan bukti pembayaran.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "Transfer Bank",
+              "Transfer sesuai nominal.",
+              "12/12/2026 12.30 WIB",
+              "Bank Contoh",
+              "0000000000",
+              "Octopus Cafe",
+              "https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_order_transfer",
+    "language": "en_US",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello {{1}}! Order #{{2}} for table {{3}} has been received. Total {{4}}. Method: {{5}}.\n\n{{6}}\n\nPayment deadline: {{7}}. Bank: {{8}}. Account: {{9}}. Holder: {{10}}. Use the order number above as the transfer reference. Upload proof at {{11}} or reply to this message with payment proof.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "Bank Transfer",
+              "Transfer the exact amount.",
+              "12/12/2026 12.30 WIB",
+              "Bank Contoh",
+              "0000000000",
+              "Octopus Cafe",
+              "https://cms.edgepoint.co.nz/order/confirmation#example-order.example-token"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_payment_receipt",
+    "language": "id",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "HEADER",
+        "format": "IMAGE",
+        "example": {
+          "header_handle": [
+            "REPLACE_WITH_APPROVED_SAMPLE_UPLOAD_HANDLE"
+          ]
+        }
+      },
+      {
+        "type": "BODY",
+        "text": "Halo {{1}}!\n\nPembayaran Anda telah berhasil kami terima.\n\nNomor Pesanan: #{{2}}\nMeja: {{3}}\nTotal Pembayaran: {{4}}\nMetode Pembayaran: {{5}}\n\nPesanan Anda sedang disiapkan.\n\nSilakan ambil pesanan Anda di area pengambilan saat nomor pesanan Anda dipanggil.\n\nSetelah selesai menikmati hidangan, mohon letakkan piring, gelas, dan peralatan makan di atas nampan, kemudian kembalikan ke area pengembalian nampan yang tersedia di dekat kasir.\n\nTerima kasih telah membantu menjaga kebersihan dan kenyamanan Octopus Cafe.\n\nSelamat menikmati!",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "Bayar di Kasir"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_payment_receipt",
+    "language": "en_US",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "HEADER",
+        "format": "IMAGE",
+        "example": {
+          "header_handle": [
+            "REPLACE_WITH_APPROVED_SAMPLE_UPLOAD_HANDLE"
+          ]
+        }
+      },
+      {
+        "type": "BODY",
+        "text": "Hello {{1}}!\n\nWe have received your payment.\n\nOrder Number: #{{2}}\nTable: {{3}}\nPayment Total: {{4}}\nPayment Method: {{5}}\n\nYour order is being prepared.\n\nPlease pick up your order at the collection area when your order number is called.\n\nWhen you have finished your meal, please place your plates, glasses, and cutlery on the tray and return it to the tray-return area near the cashier.\n\nThank you for helping us keep Octopus Cafe clean and comfortable.\n\nEnjoy your meal!",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001",
+              "06",
+              "Rp159.600",
+              "Pay at Counter"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_order_ready",
+    "language": "id",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Halo {{1}}, pesanan #{{2}} sudah siap. Silakan ambil di konter.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "octopus_order_ready",
+    "language": "en_US",
+    "category": "UTILITY",
+    "parameter_format": "POSITIONAL",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello {{1}}, order #{{2}} is ready for pickup. Please collect it at the counter.",
+        "example": {
+          "body_text": [
+            [
+              "Rani",
+              "ORD-20261212-001"
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

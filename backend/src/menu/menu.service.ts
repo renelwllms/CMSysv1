@@ -39,6 +39,7 @@ export class MenuService {
         isAvailable: createMenuItemDto.isAvailable ?? true,
         imageUrl,
         sizes,
+        modifiers: createMenuItemDto.modifiers?.map(option => ({ ...option })),
       },
     });
   }
@@ -106,6 +107,7 @@ export class MenuService {
     if (updateMenuItemDto.stockQty !== undefined) updateData.stockQty = updateMenuItemDto.stockQty;
     if (updateMenuItemDto.isAvailable !== undefined) updateData.isAvailable = updateMenuItemDto.isAvailable;
     if (imageUrl) updateData.imageUrl = imageUrl;
+    if (updateMenuItemDto.modifiers !== undefined) updateData.modifiers = updateMenuItemDto.modifiers.map(option => ({ ...option }));
     if (updateMenuItemDto.sizes !== undefined) updateData.sizes = updateMenuItemDto.sizes as any;
 
     return this.prisma.menuItem.update({
