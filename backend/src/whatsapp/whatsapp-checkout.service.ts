@@ -153,7 +153,7 @@ export class WhatsappCheckoutService {
       if (!settings.enabled || !graphId(settings.phoneNumberId) || !graphId(settings.businessAccountId) || !settings.accessToken) {
         throw new ConflictException('WhatsApp is unavailable');
       }
-      const locale = localeCode(order.language);
+      const locale = job.kind === 'RECEIPT' ? 'en' : localeCode(order.language);
       const suffix = locale === 'id' ? 'Id' : 'En';
       const payment = order.payments.find(row => row.status === 'PAID');
       const method = (order.checkoutMethod ?? payment?.paymentMethod) as keyof typeof paymentLabels;
@@ -187,14 +187,14 @@ export class WhatsappCheckoutService {
         const receipt = await renderReceipt({
           businessName: config.receiptBusinessName || business?.businessName || 'Cafe', address: business?.businessAddress,
           businessWhatsApp: business?.businessWhatsApp, logo, accent: config.receiptAccent,
-          tray: config[`tray${suffix}`], language: order.language, date: payment.paidAt!,
+          tray: config.trayEn, language: 'ENGLISH', date: payment.paidAt!,
           receiptNumber: order.receiptNumber!, orderNumber: order.orderNumber, table, customerName: order.customerName,
           cashier: order.cashierName, method, subtotal: String(order.checkoutSubtotal ?? order.totalAmount),
           tax: String(order.checkoutTax ?? 0), service: String(order.checkoutService ?? 0), discount: String(order.checkoutDiscount ?? 0),
           total: String(order.totalAmount), paid: String(payment.amount), change: payment.changeDue?.toString(),
           items: order.orderItems.map(item => {
             const snapshot = (item.productSnapshot as ProductSnapshot | null) ?? { ...item.menuItem, modifiers: [] };
-            return { name: (locale === 'id' && snapshot.nameId) || snapshot.name,
+            return { name: snapshot.name,
               options: [item.sizeLabel, ...snapshot.modifiers.map(option => option.label)].filter((value): value is string => Boolean(value)),
               quantity: item.quantity, unitPrice: String(item.unitPrice), subtotal: String(item.subtotal) };
           }),

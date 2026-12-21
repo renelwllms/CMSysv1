@@ -277,7 +277,9 @@ run('Octopus Cafe QR checkout using isolated PostgreSQL', () => {
       expect((await track(order)).body.orderMessageStatus).toBe('QUEUED');
       await worker.dispatch();
       expect((await track(order)).body.orderMessageStatus).toBe('ACCEPTED');
-      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'template', templateName: 'octopus_order_counter' }));
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'template', templateName: 'octopus_order_counter', templateLanguageCode: 'id',
+      }));
       await pay(order.id).expect(200);
       await worker.dispatch();
       await worker.dispatch();
@@ -286,9 +288,12 @@ run('Octopus Cafe QR checkout using isolated PostgreSQL', () => {
       expect(providerRequests).toHaveLength(2);
       expect(providerRequests[1]).toMatchObject({
         type: 'template',
-        template: { name: 'octopus_payment_receipt', language: { code: 'id' }, components: [
+        template: { name: 'octopus_payment_receipt', language: { code: 'en_US' }, components: [
           { type: 'header', parameters: [{ type: 'image', image: { id: '4444444444' } }] },
-          { type: 'body', parameters: Array.from({ length: 5 }, () => expect.objectContaining({ type: 'text' })) },
+          { type: 'body', parameters: [
+            ...Array.from({ length: 4 }, () => expect.objectContaining({ type: 'text' })),
+            { type: 'text', text: 'Pay at Counter' },
+          ] },
         ] },
       });
       await db.checkoutSettings.update({ where: { id: 1 }, data: { readyMessagesEnabled: true } });
